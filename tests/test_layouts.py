@@ -348,7 +348,7 @@ def test_up_next_buttons_line_up_with_the_picture():
     text = open(os.path.join(LAYOUTS, "novaflix-prompt.xml"), encoding="utf-8").read()
     assert '"8C05070A"' not in text and "8C05070A" not in text  # no hard-edged box over the video
     by_id = {c.get("id"): c for c in root.iter("control") if c.get("id")}
-    for control_id, left in (("9001", 1196), ("9000", 1504)):
+    for control_id, left in (("9000", 1196), ("9001", 1504)):  # board 4: Play now first, then Cancel
         button = by_id[control_id]
         assert int(button.findtext("left")) == left
         slides = [a for a in button.findall("animation") if a.get("effect") == "slide"
@@ -483,3 +483,15 @@ def test_progress_has_a_steps_mode():
     found = next(c for c in root.iter("control") if c.get("id") == "712")
     assert found.findtext("onright") is None or True
     assert "found_label" in ET.tostring(found, encoding="unicode")
+
+
+
+def test_up_next_play_now_carries_the_countdown():
+    """Board 4: the ring and the seconds sit on Play now (9000); a draining bar (9002) under the picture."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-prompt.xml")).getroot()
+    text = ET.tostring(root, encoding="unicode")
+    assert "$INFO[Window.Property(ring)]" in text and "$INFO[Window.Property(seconds)]" in text
+    bar = next(c for c in root.iter("control") if c.get("id") == "9002")
+    assert bar.get("type") == "progress" and int(bar.findtext("height")) == 6
+    media = os.path.join(LAYOUTS, "..", "media")
+    assert all(os.path.exists(os.path.join(media, f"av-ring-{n:02d}.png")) for n in range(21))

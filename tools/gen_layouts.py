@@ -1292,12 +1292,19 @@ def prompt():
     # with the saved episode the block is left-aligned: the buttons move under the picture (x 1064)
     under_picture = ('<animation effect="slide" start="0,0" end="-132,0" time="0" '
                      'condition="!String.IsEmpty(Window.Property(title))">Conditional</animation>')
-    main = _placed(row_button(9000, 320, "$INFO[Window.Property(button)]", True), 1504, 930).replace(
-        "</label>", "</label><onleft>9001</onleft>", 1).replace(
-        "</control>", '<animation effect="slide" start="0,0" end="0,-858" time="0" condition="'
-        + skip_only + '">Conditional</animation>' + under_picture + '</control>', 1)
-    second = _placed(row_button(9001, 300, "$INFO[Window.Property(button2)]", False, visible=two), 1196, 930).replace(
-        "</label>", "</label><onright>9000</onright>", 1).replace("</control>", under_picture + "</control>", 1)
+    # board 4: Play now first (with the countdown ring), then Cancel
+    skip_up = ('<animation effect="slide" start="0,0" end="0,-858" time="0" condition="'
+               + skip_only + '">Conditional</animation>')
+    main = _placed(row_button(9000, 296, "$INFO[Window.Property(button)]", True), 1196, 930).replace(
+        "</label>", "</label><onright>9001</onright>", 1).replace(
+        "</control>", skip_up + under_picture + '</control>', 1)
+    second = _placed(row_button(9001, 220, "$INFO[Window.Property(button2)]", False, visible=two), 1504, 930).replace(
+        "</label>", "</label><onleft>9000</onleft>", 1).replace("</control>", under_picture + "</control>", 1)
+    counting = "!String.IsEmpty(Window.Property(seconds))"
+    countdown = group(0, 0, 1920, 1080, lines(
+        img(1220, 947, 44, 44, "$INFO[Window.Property(ring)]"),
+        lbl(1220, 947, 44, 44, "font10", GROUND, "[B]$INFO[Window.Property(seconds)][/B]", align="center"),
+    ), visible=counting, extra=under_picture)
     has_text = "!String.IsEmpty(Window.Property(text))"
     has_title = "!String.IsEmpty(Window.Property(title))"
     has_art = "!String.IsEmpty(Window.Property(art))"
@@ -1313,6 +1320,10 @@ def prompt():
         group(0, 0, 1920, 1080, lines(
             img(1064, 722, 300, 169, "$INFO[Window.Property(art)]", extra="<aspectratio>scale</aspectratio>").replace(
                 "<texture>", '<texture diffuse="av-mask-wide10.png" background="true">'),
+            '<control type="progress" id="9002"><left>1064</left><top>885</top><width>300</width><height>6</height>'
+            '<texturebg border="2" colordiffuse="33FFFFFF">av-bar.png</texturebg>'
+            f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
+            '<visible>!String.IsEmpty(Window.Property(seconds))</visible></control>',
             details(1388, 436)), visible=f"{has_title} + {has_art}"),
         group(0, 0, 1920, 1080, details(1064, 760), visible=f"{has_title} + {neg(has_art)}"),
         # only the number: the line on its own, right-aligned above the buttons
@@ -1320,6 +1331,7 @@ def prompt():
             visible=f"{has_text} + {neg(has_title)}"),
         second,
         main,
+        countdown,
     )
 
 

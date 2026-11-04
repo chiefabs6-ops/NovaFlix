@@ -429,3 +429,22 @@ def test_show_whats_found_button_stops_the_wait():
     assert not progress.found_early()
     progress._window.onClick(712)
     assert progress.found_early() and not progress.cancelled()
+
+
+# -- Visual ideas, Task 8: Up next's Play now plays the best ready source without the list ----------
+
+def test_auto_watch_plays_the_best_ready_source(monkeypatch):
+    monkeypatch.setattr(test_torbox, "FILE_NAME", MOVIE_FILE)
+    xbmcaddon.settings["novaflix_look"] = True
+    Net(FakeTorBox(cached=(HASH,)), [stream(HASH, "Dune.2021.2160p.WEB-DL.x265-GRP", MOVIE_FILE)])
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631&auto=1"])
+    assert not any(d.xml_file == "novaflix-sources.xml" for d in xbmcgui.xml_dialogs)  # no list shown
+    assert xbmcplugin.resolved[-1][1] is True
+
+
+def test_auto_watch_without_a_ready_source_shows_the_list(monkeypatch):
+    xbmcaddon.settings["novaflix_look"] = True
+    Net(FakeTorBox(cached=()), [stream(HASH, "Dune.2021.2160p.WEB-DL.x265-GRP", MOVIE_FILE)])
+    xbmcgui.modal_scripts.append(lambda w: w.onAction(xbmcgui.Action(92)))
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631&auto=1"])
+    assert any(d.xml_file == "novaflix-sources.xml" for d in xbmcgui.xml_dialogs)

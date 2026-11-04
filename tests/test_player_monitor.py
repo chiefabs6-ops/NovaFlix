@@ -16,7 +16,7 @@ from resources.lib.storage.watching import WatchHistory
 LENGTH = 2800.0
 TOKEN = "eyJTESTTOKEN0000000000.eyJTESTPAYLOAD000000000.TESTSIGNATURE000000000"
 BB_S1E7 = {"type": "tv", "id": 1396, "season": 1, "episode": 7}
-NEXT_URL = "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1)"
+NEXT_URL = "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
 
 
 # -- session timing -----------------------------------------------------------------
@@ -203,16 +203,16 @@ def up_next(m):
     return xbmcgui.xml_dialogs[-1]
 
 
-def test_up_next_has_end_episode_next_to_choose_source(mon):
+def test_up_next_has_play_now_and_cancel(mon):
     dialog = up_next(mon)
-    assert (dialog.properties["button"], dialog.properties["button2"]) == ("Choose source", "End episode")
-    dialog.onAction(Key(1))  # left: to End episode, the prompt stays
+    assert (dialog.properties["button"], dialog.properties["button2"]) == ("Play now", "Cancel")
+    dialog.onAction(Key(2))  # right: to Cancel, the prompt stays
     assert not dialog.closed
     dialog.onAction(Key(92))
     assert dialog.closed
 
 
-def test_choose_source_stops_the_episode_before_the_source_list(mon):
+def test_play_now_stops_the_episode_before_playing_the_next(mon):
     xbmc.Player.stop_closes = False  # Kodi closes the player a moment later
     dialog = up_next(mon)
     dialog.onClick(9000)
@@ -227,7 +227,7 @@ def test_choose_source_stops_the_episode_before_the_source_list(mon):
     assert xbmc.builtins_executed.count(NEXT_URL) == 1
 
 
-def test_choose_source_without_a_stop_event_still_saves_and_continues(mon):
+def test_play_now_without_a_stop_event_still_saves_and_continues(mon):
     dialog = up_next(mon)
     dialog.onClick(9000)
     mon.tick(1)
@@ -258,9 +258,9 @@ def test_player_that_will_not_stop_starts_nothing(mon):
 
 def test_end_episode_returns_to_the_open_novaflix_window(mon):
     xbmcgui.Window(10000).setProperty(monitor_mod.GUI_PROPERTY, "true")
-    dialog = up_next(mon)
+    up_next(mon)
     session = mon.session
-    dialog.onClick(9001)
+    mon._begin_transition("end", session)  # End episode (no button on Up next since board 4; still a transition)
     assert xbmc.Player.stops == 1 and session.cancelled
     assert xbmcgui.Window(10000).getProperty(monitor_mod.OPEN_SHOW_PROPERTY) == "tv:1396"
     mon.onPlayBackStopped()
@@ -339,3 +339,29 @@ def test_up_next_without_saved_details_shows_the_number_only(mon, monkeypatch):
     play_to(mon, 2450, 0)
     props = xbmcgui.xml_dialogs[-1].properties
     assert props["text"] == "Next: S2 E1" and (props["title"], props["plot"], props["art"]) == ("", "", "")
+
+
+
+# -- Visual ideas, Task 8: Play now / Cancel with a countdown ---------------------------------------
+
+def test_up_next_counts_down_then_plays_by_itself(mon):
+    dialog = up_next(mon)  # shown at now 0
+    assert (dialog.properties["seconds"], dialog.properties["ring"]) == ("20", "av-ring-00.png")
+    assert dialog.getControl(9002).percent == 100
+    play_to(mon, LENGTH - 81, 8)
+    assert (dialog.properties["seconds"], dialog.properties["ring"]) == ("12", "av-ring-08.png")
+    assert dialog.getControl(9002).percent == 60
+    assert xbmc.Player.stops == 0
+    play_to(mon, LENGTH - 69, 20)
+    assert dialog.closed and xbmc.Player.stops == 1
+    mon.tick(21)
+    assert xbmc.builtins_executed.count(NEXT_URL) == 1
+
+
+def test_cancel_hides_up_next_and_nothing_plays(mon):
+    dialog = up_next(mon)
+    dialog.onClick(9001)
+    assert dialog.closed and xbmc.Player.stops == 0
+    play_to(mon, LENGTH - 60, 30)
+    mon.tick(31)
+    assert NEXT_URL not in xbmc.builtins_executed and xbmc.Player.stops == 0

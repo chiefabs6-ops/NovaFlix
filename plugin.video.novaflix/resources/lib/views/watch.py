@@ -156,7 +156,7 @@ def _choose(request):
         return sources.pick_source(
             request, service.client(), wanted, kept, filters, False, last_group, last_resolution, heading_base,
             lambda rd, picked: _play(request, rd, library, title, season, episode, wanted, picked, heading_base), note,
-            row_note, tabs, progress=progress)
+            row_note, tabs, progress=progress, auto=params.get("auto") == "1")
     finally:
         if progress is not None:
             progress.close()

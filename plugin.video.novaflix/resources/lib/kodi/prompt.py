@@ -1,5 +1,5 @@
 """Small non-blocking on-screen prompt shown over playing video: the skip
-button (DEC-041) and Up next (DEC-030, with a second button: End episode).
+button (DEC-041) and Up next (DEC-030; board 4: Play now with a countdown, and Cancel).
 
 It takes the remote's focus while shown, so it closes itself after a few
 seconds; OK runs the action, any other key closes it (left/right move between
@@ -16,6 +16,7 @@ _MOUSE_ACTIONS = range(100, 110)   # clicks, wheel, drag, move (Kodi ACTION_MOUS
 _IGNORED = {0, 999}                # ACTION_NONE, ACTION_NOOP
 _BUTTON = 9000
 _BUTTON2 = 9001
+_COUNTDOWN_BAR = 9002
 _MOVE_ACTIONS = {1, 2}             # left, right: between the two buttons
 
 
@@ -66,6 +67,16 @@ class Prompt:
 
     def show(self):
         self._window.show()
+
+    def set_countdown(self, left, total):
+        """Up next (board 4): seconds left on Play now, its ring frame and the bar under the picture."""
+        done = round(20 * (total - left) / total) if total else 20
+        self._window.setProperty("seconds", str(left))
+        self._window.setProperty("ring", f"av-ring-{done:02d}.png")
+        try:
+            self._window.getControl(_COUNTDOWN_BAR).setPercent(int(100 * left / total) if total else 0)
+        except RuntimeError:  # the window is still opening: the next tick sets it
+            pass
 
     @property
     def is_open(self):

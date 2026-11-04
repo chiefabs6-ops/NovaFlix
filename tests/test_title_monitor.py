@@ -69,11 +69,11 @@ def test_up_next_crosses_season(mon):
     assert mon.presearched == [("tv:1396", 2, 1)]
     dialog = xbmcgui.xml_dialogs[-1]
     assert dialog.properties["text"] == "Next: S2 E1"
-    assert not any("PlayMedia" in b for b in xbmc.builtins_executed)  # never auto-plays (DEC-004)
+    assert not any("PlayMedia" in b for b in xbmc.builtins_executed)  # nothing plays until Play now or the count ends
     dialog.onClick(9000)
     mon.onPlayBackStopped()
     mon.tick(1)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
 
 
 def test_no_up_next_after_last_aired(mon):
@@ -106,7 +106,7 @@ def test_end_episode_returns_to_title_page(mon):
     start(mon, {"type": "tv", "id": 1396, "season": 1, "episode": 7})
     play_to(mon, LENGTH - 89, 0)
     xbmcgui.Window(10000).setProperty(monitor_mod.GUI_PROPERTY, "true")  # the NovaFlix window is under the video
-    xbmcgui.xml_dialogs[-1].onClick(9001)  # End episode
+    mon._begin_transition("end", mon.session)  # End episode
     assert xbmcgui.window_properties[monitor_mod.OPEN_SHOW_PROPERTY] == "tv:1396"
     mon.onPlayBackStopped()
     mon.tick(1)
@@ -118,7 +118,7 @@ def test_end_episode_without_the_window_launches_it_for_the_title(mon):
     tmdb_net()
     start(mon, {"type": "tv", "id": 1396, "season": 1, "episode": 7})
     play_to(mon, LENGTH - 89, 0)
-    xbmcgui.xml_dialogs[-1].onClick(9001)
+    mon._begin_transition("end", mon.session)
     mon.onPlayBackStopped()
     mon.tick(1)
     assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/launch?title=tv%3A1396)"

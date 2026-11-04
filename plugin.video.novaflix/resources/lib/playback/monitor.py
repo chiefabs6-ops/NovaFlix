@@ -11,6 +11,7 @@ still plays: they stop it, and tick() runs the next step once Kodi's player has 
 One transition at a time; further presses are ignored until it has run.
 """
 
+import math
 import json
 import threading
 import time
@@ -236,11 +237,13 @@ class PlaybackMonitor(xbmc.Player):
         WatchHistory(self._dir).save_position(session.media_type, session.tmdb_id, session.season, session.episode,
                                               session.position if position is None else position, session.duration)
 
-    def _show(self, text, button, action, close_at, interval=None, button2=None, action2=None, details=None):
+    def _show(self, text, button, action, close_at, interval=None, button2=None, action2=None, details=None,
+              on_expire=None):
+        """on_expire: run when the prompt's time runs out with it still open (Up next plays by itself)."""
         from resources.lib.kodi.prompt import Prompt
         prompt = Prompt(text, button, action, button2, action2, details=details)
         prompt.show()
-        self._prompts.append((prompt, close_at, interval))
+        self._prompts.append((prompt, close_at, interval, on_expire))
 
     def _offer_skip(self, interval, now):
         label = ui.string(30216 if interval["type"] == "op" else 30217)
@@ -254,12 +257,15 @@ class PlaybackMonitor(xbmc.Player):
             watch.presearch(self._title(session), season, episode,
                             cancelled=lambda: session.cancelled or xbmc.Monitor().abortRequested())
 
-        self._background(presearch)  # DEC-030: list ready when Choose source is pressed
-        url = _title_url(session, season, episode)
-        self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30219),
-                   lambda: self._begin_transition("choose", session, url), now + UPNEXT_SHOW_S,
-                   button2=ui.string(30316), action2=lambda: self._begin_transition("end", session),
-                   details=_saved_episode(session.tmdb_id, season, episode))
+        self._background(presearch)  # DEC-030: the sources are ready when Play now is pressed
+        url = _title_url(session, season, episode) + "&auto=1"  # the best ready source, no list (board 4)
+
+        def play():
+            self._begin_transition("choose", session, url)
+        self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30563), play,
+                   now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=lambda: None,
+                   details=_saved_episode(session.tmdb_id, season, episode), on_expire=play)
+        self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
 
     # -- transitions (Up next buttons) -------------------------------------------
 
@@ -312,18 +318,24 @@ class PlaybackMonitor(xbmc.Player):
         xbmc.executebuiltin(f"RunPlugin({router.build_url('launch', title=page)})")
 
     def _expire_prompts(self, session, position, now):
-        keep = []
-        for prompt, close_at, interval in self._prompts:
+        keep, expired = [], []
+        for prompt, close_at, interval, on_expire in self._prompts:
             if not prompt.is_open:
                 continue
             if now >= close_at or (interval and not session.skip_over(interval, position)):
                 prompt.close()
+                if on_expire and now >= close_at:
+                    expired.append(on_expire)
                 continue
-            keep.append((prompt, close_at, interval))
+            if on_expire:  # Up next: the countdown on Play now
+                prompt.set_countdown(max(0, math.ceil(close_at - now)), UPNEXT_SHOW_S)
+            keep.append((prompt, close_at, interval, on_expire))
         self._prompts = keep
+        for run in expired:
+            run()
 
     def _close_prompts(self):
-        for prompt, _, _ in self._prompts:
+        for prompt, *_ in self._prompts:
             prompt.close()
         self._prompts = []
 

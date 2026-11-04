@@ -237,6 +237,16 @@ def main():
     save(spinner, "av-spinner.png")
     dot = smooth((16, 16), lambda d, k: d.ellipse((0, 0, 16 * k - 1, 16 * k - 1), fill=WHITE + (255,)))
     save(dot, "av-dot.png")
+    # Up next countdown (board 4): a grey track and a cyan arc filled i/20 clockwise from 12 o'clock
+    for i in range(21):
+        def ring(d, k, i=i):
+            box = (2 * k, 2 * k, 42 * k - 1, 42 * k - 1)
+            d.ellipse(box, outline=(211, 216, 223, 255), width=4 * k)
+            if i == 20:
+                d.ellipse(box, outline=CYAN + (255,), width=4 * k)
+            elif i:
+                d.arc(box, -90, -90 + 18 * i, fill=CYAN + (255,), width=4 * k)
+        save(smooth((44, 44), ring), f"av-ring-{i:02d}.png")
     icons()
     logo()
     fanart()

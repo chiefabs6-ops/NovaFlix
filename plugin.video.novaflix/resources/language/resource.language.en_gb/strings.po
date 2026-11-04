@@ -1125,3 +1125,7 @@ msgstr ""
 msgctxt "#30562"
 msgid "Nothing found"
 msgstr ""
+
+msgctxt "#30563"
+msgid "Play now"
+msgstr ""

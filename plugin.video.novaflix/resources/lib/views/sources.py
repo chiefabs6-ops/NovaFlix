@@ -195,7 +195,7 @@ def _report(outcomes):
 
 
 def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
-                note=None, row_note=None, language_tabs=None, progress=None):
+                note=None, row_note=None, language_tabs=None, progress=None, auto=False):
     """The source list (DEC-004, DEC-021..025, DEC-053) until the owner plays one or leaves.
     play_fn(rd, picked) -> play.PLAYED | play.BACK | play.STOP. `note` is added to the heading
     (e.g. how many other-language releases were hidden). language_tabs: {language: candidates}
@@ -283,9 +283,13 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
         ui.set_window_property("novaflix.source_tabs", json.dumps([{k: t[k] for k in ("title", "chips", "open", "wide")}
                                                                     for t in tabs]))
         ui.clear_window_property("novaflix.source_chip")
-        choice = ui.select_details(heading, [(label, "") for _, label in top] + rows
-                                   + [(label, "") for _, label in actions], focus=len(top) if rows else 0,
-                                   extras=[{}] * len(top) + extras + [{}] * len(actions))
+        if auto and extras and extras[0].get("layout") == "best":
+            choice = len(top)  # Up next's Play now (board 4): the best pick, as if OK was pressed on it
+        else:
+            choice = ui.select_details(heading, [(label, "") for _, label in top] + rows
+                                       + [(label, "") for _, label in actions], focus=len(top) if rows else 0,
+                                       extras=[{}] * len(top) + extras + [{}] * len(actions))
+        auto = False  # only once: after a failed play or Back the list shows as usual
         if choice < 0:
             if tier != ALL_TIERS:
                 tier = ALL_TIERS  # back from a quality tab: all qualities again
