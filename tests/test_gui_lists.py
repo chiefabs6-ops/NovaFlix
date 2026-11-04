@@ -199,9 +199,17 @@ def test_continue_started_episode_is_available_at_once():
 
 
 def test_continue_running_show_shows_next_air_date():
-    raw = fixture("tmdb/tv_456.json")
+    import datetime
+    # the recorded next air date has passed by now: move it (and that episode in the season) a week ahead
+    raw = copy.deepcopy(fixture("tmdb/tv_456.json"))
     last, nxt = raw["last_episode_to_air"], raw["next_episode_to_air"]
-    season = fixture(f"tmdb/tv_456_season_{last['season_number']}.json")
+    soon = (datetime.date.today() + datetime.timedelta(days=7)).isoformat()
+    nxt["air_date"] = soon
+    season = copy.deepcopy(fixture(f"tmdb/tv_456_season_{last['season_number']}.json"))
+    for ep in season["episodes"]:
+        if (ep.get("season_number"), ep["episode_number"]) == (nxt["season_number"], nxt["episode_number"]) or (
+                ep.get("air_date") or "") > last.get("air_date", ""):
+            ep["air_date"] = soon
     FakeNet().route(f"/3/tv/456/season/{last['season_number']}", season).route("/3/tv/456", raw)
     h = WatchHistory(paths.profile_dir())
     h.remember_title(media.title_from(raw, media.TV))
