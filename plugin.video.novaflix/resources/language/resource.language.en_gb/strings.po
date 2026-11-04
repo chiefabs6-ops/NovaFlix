@@ -1025,3 +1025,11 @@ msgstr ""
 msgctxt "#30537"
 msgid "This episode has not aired yet. It airs %s."
 msgstr ""
+
+msgctxt "#30538"
+msgid "1 season"
+msgstr ""
+
+msgctxt "#30539"
+msgid "%d h %02d min"
+msgstr ""

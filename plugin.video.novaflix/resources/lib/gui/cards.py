@@ -44,6 +44,11 @@ class Card:
     chips: tuple = ()      # tab rows: one label per tab, the open one first
     tag: str = ""          # title page episodes: "next", "new" or "upcoming" (a pill on the card)
     tag_label: str = ""
+    backdrop: str = ""     # full-screen picture behind the page while this card has focus (else `wide`)
+    meta_line: str = ""    # one line of details: "★ 8.7 · 2026 · 1 season · Drama" / "2026-10-13 · 48 min"
+    ep_heading: str = ""   # title page episodes: "S1 · E2"
+    ep_title: str = ""
+    avail_text: str = ""   # title page episodes: the saved availability in words
 
 
 def clock(seconds):
@@ -181,12 +186,35 @@ def title_continue_card(row, next_ref, text, upcoming=None):
 
 
 def title_episode_card(title, episode, state, text):
-    label = f"{episode.number}. {episode.title}" if episode.title else text(30036) % episode.number
-    details = [episode.air_date, text(30258) % episode.runtime_min if episode.runtime_min else None]
+    name = episode.title or text(30036) % episode.number
+    label = f"{episode.number}. {episode.title}" if episode.title else name
+    details = " · ".join(d for d in (episode.air_date, text(30258) % episode.runtime_min if episode.runtime_min
+                                     else None) if d)
     position, duration, watched = state or (0.0, 0.0, False)
-    return Card(label=label, label2=" · ".join(d for d in details if d), wide=episode.still or title.backdrop,
+    return Card(label=label, label2=details, wide=episode.still or title.backdrop,
                 position=0.0 if watched else position, duration=duration, watched=watched, kind="episode",
-                action=("t_episode", title.tmdb_id, episode.season, episode.number))
+                action=("t_episode", title.tmdb_id, episode.season, episode.number),
+                plot=episode.overview or "", meta_line=details, ep_heading=f"S{episode.season} · E{episode.number}",
+                ep_title=name, backdrop=episode.still_hd or title.backdrop or "")
+
+
+def runtime_text(minutes, text):
+    """"1 h 58 min" from an hour up, else "45 min"."""
+    if minutes >= 60:
+        return text(30539) % divmod(minutes, 60)
+    return text(30258) % minutes
+
+
+def title_meta_line(title, text):
+    """"★ 8.7 · 2026 · 1 season · Sci-Fi & Fantasy, Drama": the parts that are known, one line."""
+    seasons = len([s for s in title.seasons if s.number > 0])
+    if title.is_movie:
+        length = runtime_text(title.runtime_min, text) if title.runtime_min else None
+    else:
+        length = (text(30538) if seasons == 1 else text(30431) % seasons) if seasons else None
+    parts = [rating_text(title.rating) or None, str(title.year) if title.year else None, length,
+             ", ".join(title.genres) if title.genres else None]
+    return " · ".join(p for p in parts if p)
 
 
 NEW_DAYS = 7  # an episode that aired this many days ago or less is New

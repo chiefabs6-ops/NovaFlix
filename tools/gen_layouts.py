@@ -703,10 +703,46 @@ TITLE_FIELDS = [(_addon(30510), "rating", 110), (_addon(30511), "year", 100),
                 ("$INFO[Window.Property(length_label)]", "length", 170), (_addon(30513), "genres", 420)]
 
 
+EP_FOCUS = "Control.HasFocus(510)"
+FADE_SWAP = '<animation effect="fade" time="200">VisibleChange</animation>'
+EP_ITEM = "Container(510).ListItem"
+
+
+def episode_focus():
+    """Board 1: while an episode card has focus, its number, name, details and plot replace the plot."""
+    has_avail = f"!String.IsEmpty({EP_ITEM}.Property(avail_text))"
+    dots = [img(0, 0, 10, 36, "av-dot.png", colour,
+                visible=f"{has_avail} + String.IsEqual({EP_ITEM}.Property(avail),{state})",
+                extra="<aspectratio>keep</aspectratio>") for state, colour in AVAIL_DOTS]
+    return group(0, 0, 1920, 1080, lines(
+        f'<control type="grouplist"><left>{X}</left><top>384</top><width>1500</width><height>52</height>'
+        '<orientation>horizontal</orientation><itemgap>16</itemgap><usecontrolwidth>true</usecontrolwidth>',
+        f'<control type="label"><width>auto</width><height>52</height><font>font12</font>'
+        f'<textcolor>{CYAN_HI}</textcolor><aligny>bottom</aligny>'
+        f'<label>[B]$INFO[{EP_ITEM}.Property(ep_heading)][/B]</label></control>',
+        f'<control type="label"><width max="1300">auto</width><height>52</height><font>font36_title</font>'
+        f'<textcolor>{INK}</textcolor><aligny>bottom</aligny>'
+        f'<label>$INFO[{EP_ITEM}.Property(ep_title)]</label></control>',
+        "</control>",
+        f'<control type="grouplist"><left>{X}</left><top>440</top><width>1500</width><height>36</height>'
+        '<orientation>horizontal</orientation><itemgap>12</itemgap><usecontrolwidth>true</usecontrolwidth>',
+        f'<control type="label"><width>auto</width><height>36</height><font>font10</font>'
+        f'<textcolor>{INK2}</textcolor><label>$INFO[{EP_ITEM}.Property(meta_line)]</label></control>',
+        f'<control type="label"><width>auto</width><height>36</height><font>font10</font>'
+        f'<textcolor>{INK3}</textcolor><label>·</label>'
+        f'<visible>{has_avail} + !String.IsEmpty({EP_ITEM}.Property(meta_line))</visible></control>',
+        "\n".join(dots),
+        f'<control type="label"><width>auto</width><height>36</height><font>font10</font>'
+        f'<textcolor>{INK2}</textcolor><label>$INFO[{EP_ITEM}.Property(avail_text)]</label>'
+        f'<visible>{has_avail}</visible></control>',
+        "</control>",
+        f'<control type="textbox"><left>{X}</left><top>482</top><width>1000</width><height>68</height>'
+        f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[{EP_ITEM}.Property(plot)]</label></control>',
+    ), visible=EP_FOCUS, extra=FADE_SWAP)
+
+
 def show():
     logo = "!String.IsEmpty(Window.Property(logo))"
-    avail = [img(X, 683, 10, 10, "av-dot.png", colour, visible=f"String.IsEqual(Window.Property(avail),{state})")
-             for state, colour in AVAIL_DOTS]
     skeleton = lines(*[img(l, t, w, h, "av-r10.png", S2, border=10, extra=PULSE) for l, t, w, h in (
         (X, 130, 200, 24), (X, 174, 600, 110), (X, 330, 460, 56), (X, 414, 660, 22), (X, 450, 560, 22),
         (X, 560, 300, 66), (X + 320, 560, 260, 66), (X, 760, 380, 214), (X + 400, 760, 380, 214),
@@ -717,6 +753,10 @@ def show():
             extra="<aspectratio>scale</aspectratio><fadetime>300</fadetime>").replace(
             "<texture>", '<texture background="true">'),
         img(0, 0, 1920, 1080, "av-white.png", "B305070A", visible="!String.IsEmpty(Window.Property(dark))"),
+        # board 1: the focused episode's still fills the screen while the episodes have focus
+        img(0, 0, 1920, 1080, f"$INFO[{EP_ITEM}.Art(fanart)]", visible=EP_FOCUS,
+            extra="<aspectratio>scale</aspectratio><fadetime>300</fadetime>" + FADE_SWAP).replace(
+            "<texture>", '<texture background="true">'),
         img(0, 0, 1920, 1080, "av-vignette.png"),
         img(0, 0, 1920, 1080, "av-shade-hero.png"),
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
@@ -729,7 +769,7 @@ def show():
                 "<texture>", '<texture background="true">'),
             lbl(X, 160, 1300, 140, "font52_title", INK, "$INFO[Window.Property(title)]", aligny="bottom",
                 visible=neg(logo)),
-            labelled_fields(320, TITLE_FIELDS),
+            lbl(X, 316, 1500, 44, "font12", INK2, "$INFO[Window.Property(meta_line)]"),
             # the plot: Up from the buttons focuses it (a highlight and a ring), then it scrolls through
             # the whole text; Down goes back to the buttons
             img(X - 16, 390, 1132, 122, "av-r10.png", "B3141A21", border=10, visible="Control.HasFocus(520)"),
@@ -741,17 +781,20 @@ def show():
             '<visible>!String.IsEmpty(Window.Property(plot))</visible></control>',
             f'<control type="textbox"><left>{X}</left><top>400</top><width>1100</width><height>102</height>'
             f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[Window.Property(plot)]</label>'
-            '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll></control>',
+            '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll>'
+            f'<visible>!{EP_FOCUS}</visible>{FADE_SWAP}</control>',
+            episode_focus(),
             f'<control type="grouplist"><left>{X - 6}</left><top>554</top><width>1650</width><height>78</height>'
             '<orientation>horizontal</orientation><itemgap>8</itemgap>'
-            + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>',
+            + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>'
+            # board 1: the buttons step back while the seasons or episodes have focus
+            '<animation effect="fade" start="100" end="55" time="200" reversible="true" '
+            f'condition="{EP_FOCUS} | Control.HasFocus(503)">Conditional</animation>',
             row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True),
             row_button(501, 460, "$INFO[Window.Property(favourite_label)]", False, auto=True),
             row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
                        visible="!String.IsEmpty(Window.Property(has_related))"),
             "</control>",
-            "\n".join(avail),
-            lbl(X + 22, 670, 1500, 36, "font12", INK2, "$INFO[Window.Property(avail_line)]"),
             season_tabs(),
             lbl(X, 722, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
                 visible="!" + HAS_SEASONS),

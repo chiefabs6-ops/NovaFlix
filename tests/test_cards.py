@@ -142,3 +142,46 @@ def test_source_details_drop_the_status_shown_on_the_right():
 def test_tab_chips_use_short_names():
     row = cards.source_row("Quality: 4K / UHD (7) — 4K / UHD 7 · Other / unknown 2", "", T)
     assert row.chips == ("4K 7", "4K 7", "Other 2")
+
+
+# -- Visual ideas, Task 1: one-line details ------------------------------------------------------
+
+def _show(**kw):
+    from resources.lib import media
+    seasons = [media.SeasonRef(number=n, name=f"S{n}", episode_count=8, air_date="2026-01-01", poster=None)
+               for n in range(1, kw.pop("seasons", 1) + 1)]
+    base = dict(media_type="tv", tmdb_id=1, title="Show", year=2026, rating=8.7,
+                genres=["Sci-Fi & Fantasy", "Drama"], seasons=seasons)
+    base.update(kw)
+    return media.Title(**base)
+
+
+def test_meta_line_one_season_and_missing_parts():
+    from resources.lib import media
+    assert cards.title_meta_line(_show(), _text) == "★ 8.7 · 2026 · 1 season · Sci-Fi & Fantasy, Drama"
+    assert cards.title_meta_line(_show(seasons=3), _text) == "★ 8.7 · 2026 · 3 seasons · Sci-Fi & Fantasy, Drama"
+    film = media.Title(media_type="movie", tmdb_id=2, title="Film", year=2026, rating=7.4, runtime_min=118,
+                       genres=["Action", "Thriller"])
+    assert cards.title_meta_line(film, _text) == "★ 7.4 · 2026 · 1 h 58 min · Action, Thriller"
+    short = media.Title(media_type="movie", tmdb_id=3, title="Short", year=2020, runtime_min=45)
+    assert cards.title_meta_line(short, _text) == "2020 · 45 min"
+    assert cards.title_meta_line(_show(rating=None, genres=[]), _text) == "2026 · 1 season"
+
+
+def test_episode_still_hd():
+    from resources.lib import media
+    ep = media.Episode(tmdb_id=1, season=1, number=2, still="https://image.tmdb.org/t/p/w300/a.jpg")
+    assert ep.still_hd == "https://image.tmdb.org/t/p/w1280/a.jpg"
+    assert media.Episode(tmdb_id=1, season=1, number=2).still_hd is None
+
+
+def test_episode_card_focus_details():
+    from resources.lib import media
+    ep = media.Episode(tmdb_id=1, season=1, number=2, title="Theseus", overview="Plot.", air_date="2026-10-13",
+                       still="https://image.tmdb.org/t/p/w300/a.jpg", runtime_min=48)
+    card = cards.title_episode_card(_show(backdrop="B"), ep, None, _text)
+    assert (card.ep_heading, card.ep_title, card.plot) == ("S1 · E2", "Theseus", "Plot.")
+    assert card.meta_line == "2026-10-13 · 48 min"
+    assert card.backdrop == "https://image.tmdb.org/t/p/w1280/a.jpg"
+    bare = cards.title_episode_card(_show(backdrop="B"), media.Episode(tmdb_id=1, season=1, number=3), None, _text)
+    assert (bare.meta_line, bare.backdrop, bare.ep_title) == ("", "B", "Episode 3")

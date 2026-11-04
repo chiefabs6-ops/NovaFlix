@@ -99,6 +99,11 @@ class Episode:
     runtime_min: Optional[int] = None
     rating: Optional[float] = None
 
+    @property
+    def still_hd(self):
+        """The still at backdrop size, for a full-screen picture (TMDB serves every size)."""
+        return self.still.replace(f"/{STILL}/", f"/{BACKDROP}/") if self.still else None
+
     def to_dict(self):
         return asdict(self)
 

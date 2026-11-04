@@ -294,3 +294,32 @@ def test_upcoming_episode_does_not_play():
     p.window.onClick(ids.SHOW_EPISODES)
     assert xbmc.builtins_executed == played
     assert any(airs in str(n) for n in xbmcgui.notifications)
+
+
+# -- Visual ideas, Task 1: episode in focus ------------------------------------------------------
+
+def test_episode_items_carry_focus_details():
+    tmdb()
+    p = open_page("tv", 1396)
+    ep = fixture("tmdb/tv_1396_season_1.json")["episodes"][1]
+    item = episodes(p)[1]
+    assert item.properties["ep_heading"] == "S1 · E2" and item.properties["ep_title"] == ep["name"]
+    assert item.properties["plot"] == ep["overview"]
+    assert item.properties["meta_line"].startswith(ep["air_date"])
+    assert "/w1280/" in item.art["fanart"]
+
+
+def test_title_page_has_one_line_details():
+    tmdb()
+    p = open_page("tv", 1396)
+    assert p.window.properties["meta_line"].startswith("★ ") and " · 5 seasons · " in p.window.properties["meta_line"]
+
+
+def test_episode_items_carry_saved_availability_words():
+    from resources.lib.sources import availability
+    tmdb()
+    p = open_page("tv", 1396)
+    p.avail[(1, 2)] = availability.Availability(availability.AVAILABLE)
+    p.refresh()
+    assert episodes(p)[1].properties["avail_text"] == "Available"
+    assert episodes(p)[2].properties["avail_text"] == ""

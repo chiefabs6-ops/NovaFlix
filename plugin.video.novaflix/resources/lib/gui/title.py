@@ -145,6 +145,7 @@ class TitlePage:
             seasons = len([s for s in title.seasons if s.number > 0])
             length = ui.string(30431) % seasons if seasons else ""
         w.setProperty("length", length)
+        w.setProperty("meta_line", cards.title_meta_line(title, ui.string))
         w.setProperty("length_label", ui.string(30517 if title.is_movie else 30518))
         foreign = title.original_language not in (None, "en")
         w.setProperty("dub", ui.string(30427) % media.language_name(title.original_language) if foreign else "")
@@ -213,6 +214,9 @@ class TitlePage:
             _, _, card_season, number = card.action
             known = self.avail.get((card_season, number))
             card.avail = known.state if known else ""
+            if known and not self.is_movie:
+                words = cards.availability_text(known, card_season, number, ui.string, title_page=True)
+                card.avail_text = words.split(" · ", 1)[-1]
         control = self.window.getControl(ids.SHOW_EPISODES)
         position = max(control.getSelectedPosition(), 0)
         control.reset()

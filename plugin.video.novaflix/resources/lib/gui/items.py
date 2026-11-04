@@ -15,7 +15,9 @@ def to_listitem(card):
     if card.wide and card.wide.startswith("icon:"):
         icon = f"av-icon-{card.wide[5:]}.png"
     elif card.wide:
-        art.update(thumb=card.wide, fanart=card.wide)
+        art.update(thumb=card.wide, fanart=card.backdrop or card.wide)
+    elif card.backdrop:
+        art.update(fanart=card.backdrop)
     if art:
         item.setArt(art)
     item.setProperty("watched", "true" if card.watched else "")
@@ -26,6 +28,8 @@ def to_listitem(card):
     item.setProperty("icon", icon)
     item.setProperty("has_wide", "true" if card.wide and not icon else "")
     for key in ("plot", "year", "rating", "genres", "kind_label", "badge", "details"):
+        item.setProperty(key, getattr(card, key))
+    for key in ("meta_line", "ep_heading", "ep_title", "avail_text"):
         item.setProperty(key, getattr(card, key))
     item.setProperty("tag", card.tag)
     item.setProperty("tag_label", card.tag_label)

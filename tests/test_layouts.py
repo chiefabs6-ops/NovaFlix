@@ -365,3 +365,18 @@ def test_title_page_season_tabs_sit_between_buttons_and_episodes():
     episodes = next(c for c in root.iter("control") if c.get("id") == "510")
     assert {e.text for e in episodes.findall("onup")} == {"503", "500"}
     assert int(tabs.findtext("top")) + int(tabs.findtext("height")) <= int(episodes.findtext("top"))
+
+
+def test_title_episode_focus_block_shows_only_with_episodes_focused():
+    """Board 1: the focused episode's details replace the plot; the plot hides; one details line."""
+    text = open(os.path.join(LAYOUTS, "novaflix-show.xml"), encoding="utf-8").read()
+    root = ET.fromstring(text)
+    blocks = [g for g in root.iter("control") if g.get("type") == "group"
+              and "Container(510).ListItem.Property(ep_title)" in ET.tostring(g, encoding="unicode")
+              and g.findtext("visible") == "Control.HasFocus(510)"]
+    assert blocks, "no episode block shown on Control.HasFocus(510)"
+    plot = next(c for c in root.iter("control") if c.get("type") == "textbox"
+                and c.findtext("label") == "$INFO[Window.Property(plot)]")
+    assert plot.findtext("visible") == "!Control.HasFocus(510)"
+    assert "$INFO[Window.Property(meta_line)]" in text and "Window.Property(avail_line)" not in text
+    assert "$INFO[Container(510).ListItem.Art(fanart)]" in text
