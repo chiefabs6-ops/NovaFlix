@@ -1053,3 +1053,19 @@ msgstr ""
 msgctxt "#30544"
 msgid "New episode · S%d E%d"
 msgstr ""
+
+msgctxt "#30545"
+msgid "No results for %s"
+msgstr ""
+
+msgctxt "#30546"
+msgid "Search films and shows"
+msgstr ""
+
+msgctxt "#30547"
+msgid "OK to change"
+msgstr ""
+
+msgctxt "#30548"
+msgid "Recent"
+msgstr ""

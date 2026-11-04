@@ -100,7 +100,7 @@ def test_every_explore_entry_opens_its_grid(app, target):
     assert app.window.properties["current_group"] == "explore"
 
 
-@pytest.mark.parametrize("target", ["search", "continue", "mylist"])
+@pytest.mark.parametrize("target", ["continue", "mylist"])
 def test_every_main_entry_opens_its_grid(app, target):
     select_sidebar(app, target)
     assert app.view == "grid" and app.stack == [target] and app.window.properties["current_group"] == ""
@@ -316,7 +316,7 @@ def test_app_started_for_a_title_opens_it_over_home(monkeypatch):
 def test_phone_search_opens_the_results_like_the_keyboard(app, monkeypatch):
     monkeypatch.setattr(app_mod.actions, "search_phone", lambda: "severance")
     app.run(("search_phone",))
-    assert app.view == "grid" and app.grid.key == "search:severance"
+    assert app.view == "search" and app.stack[-1] == "search:severance"
 
 
 def test_paired_phone_search_opens_results_unless_a_dialog_is_open(app, monkeypatch):
@@ -326,18 +326,7 @@ def test_paired_phone_search_opens_results_unless_a_dialog_is_open(app, monkeypa
         app.tick()
     assert app.view == "home"
     app.tick()
-    assert app.view == "grid" and app.grid.key == "search:severance"
-
-
-def test_search_tab_offers_unpair_once_a_phone_is_paired(app, monkeypatch):
-    from resources.lib.net import phone_keyboard
-    monkeypatch.setattr(lists, "load", REAL_LOAD)
-    app.open_grid("search")
-    assert ("phone_unpair",) not in [c.action for c in app.grid.cards]
-    phone_keyboard.start(paths.profile_dir(), "127.0.0.1", pair=True)
-    phone_keyboard.stop()
-    app.grid.load("search")
-    assert ("phone_unpair",) in [c.action for c in app.grid.cards]
+    assert app.view == "search" and app.stack[-1] == "search:severance"
 
 
 def test_back_while_loading_ignores_late_results(monkeypatch):
@@ -505,12 +494,6 @@ def test_empty_my_list_offers_trending(app, monkeypatch):
     assert opened == ["trending"]
 
 
-def test_empty_search_results_offer_no_button(app, monkeypatch):
-    monkeypatch.setattr(lists, "load", lambda key, page_no=1: lists.Page("Results", [], False, "No results."))
-    app.open_grid("search:zzz")
-    assert app.window.properties["grid_empty_action"] == ""
-
-
 def test_grid_peek_only_for_title_pages(app, monkeypatch):
     select_sidebar(app, "trending")
     assert app.window.properties["grid_peek"] == ""  # the fixture's cards carry no details
@@ -547,8 +530,8 @@ def test_genre_tabs_hide_on_other_grids(app):
 
 
 def test_back_from_the_menu_leaves_a_view_with_nothing_to_focus(app, monkeypatch):
-    monkeypatch.setattr(lists, "load", lambda key, page_no=1: lists.Page("Results", [], False, "No results."))
-    app.open_grid("search:zzz")
+    monkeypatch.setattr(lists, "load", lambda key, page_no=1: lists.Page("Trending", [], False, "Nothing."))
+    app.open_grid("trending")
     app.window.setFocusId(ids.SIDEBAR)
     app.window.onAction(xbmcgui.Action(92))
     assert app.view == "home"
@@ -560,14 +543,6 @@ def test_back_from_the_menu_on_an_empty_personal_list_goes_to_its_offer(app, mon
     app.window.setFocusId(ids.SIDEBAR)
     app.window.onAction(xbmcgui.Action(92))
     assert app.view == "grid" and app.window.getFocusId() == ids.GRID_EMPTY_ACTION
-
-
-def test_search_page_gets_wide_tiles(app):
-    select_sidebar(app, "search")
-    w = app.window
-    assert w.properties["grid_tiles"] == "wide"
-    select_sidebar(app, "trending")
-    assert w.properties["grid_tiles"] == ""
 
 
 def test_my_list_tab_swaps_the_list_and_back_still_leaves_it(app):

@@ -109,14 +109,11 @@ def test_genre_pictures_failure_keeps_tiles(monkeypatch):
     assert lists.genre_pictures(tiles) == {1: "b18.jpg"}
 
 
-def test_search_tiles_and_results_remember_text():
+def test_search_results_split_by_type_and_remember_text():
     net()
-    tiles = lists.load("search")
-    assert [c.action[0] for c in tiles.cards[:2]] == ["search_new", "search_phone"]
-    page = lists.load("search:dune")
-    assert page.title == "Results for dune" and page.cards
-    assert searches.recent(paths.profile_dir()) == ["dune"]
-    assert lists.load("search").cards[-1].action == ("grid", "search:dune")
+    films, shows = lists.search_results("dune")
+    assert films and all(c.action[1] == "movie" for c in films) and all(c.action[1] == "tv" for c in shows)
+    assert films[0].meta_line and searches.recent(paths.profile_dir()) == ["dune"]
 
 
 def test_my_list_cards_and_empty_text():

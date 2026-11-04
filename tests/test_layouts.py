@@ -433,3 +433,21 @@ def test_home_rows_mode_shows_a_peek_of_the_focused_card():
     card = ET.tostring(next(c for c in root.iter("control") if c.get("id") == "300").find("itemlayout"),
                        encoding="unicode")
     assert "ListItem.Property(tag_label)" in card
+
+
+def test_search_screen_controls_and_paths():
+    """Board 6: bar, From phone, Unpair, recent chips, Films and Shows rows; every one reachable and left."""
+    root = _app_root()
+    c = {int(e.get("id")): e for e in root.iter("control") if e.get("id") in {str(i) for i in range(450, 456)}}
+    assert set(c) == set(range(450, 456))
+    assert c[450].findtext("onright") == "451" and c[450].findtext("onleft") == "100"
+    assert c[451].findtext("onleft") == "450"
+    assert {e.text for e in c[450].findall("ondown")} == {"453", "454", "455"}
+    assert c[453].get("type") == "list" and c[453].findtext("orientation") == "horizontal"
+    assert {e.text for e in c[454].findall("onup")} == {"453", "450"} and c[454].findtext("ondown") == "455"
+    for row in (453, 454, 455):
+        assert c[row].findtext("onleft") == "100"
+    films = ET.tostring(c[454].find("itemlayout"), encoding="unicode")
+    assert "ListItem.Label2" in films  # the year under the poster
+    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
+    assert "String.IsEqual(Window.Property(view),search)" in text

@@ -30,6 +30,7 @@ VIEW_TARGETS = [  # (condition, control) the sidebar and Settings hand focus to 
     ("String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))", 401),
     ("String.IsEqual(Window.Property(view),grid)", 400),
     ("String.IsEqual(Window.Property(view),related)", 800),
+    ("String.IsEqual(Window.Property(view),search)", 450),
 ]
 
 
@@ -650,28 +651,100 @@ def genre_card(width, height, focused, cid=None):
 
 
 GENRES_SHOWN = "!String.IsEmpty(Window.Property(grid_genre_tab))"
-WIDE_TILES = "String.IsEqual(Window.Property(grid_tiles),wide)"
 SEARCH_ART = "av-search-backdrop.jpg"  # the concept's Shinjuku street (CC BY-SA 4.0, media/LICENSE-backdrop.txt)
 
+HAS_RECENT = "!String.IsEmpty(Window.Property(search_has_recent))"
+HAS_FILMS = "Integer.IsGreater(Container(454).NumItems,0)"
+HAS_SHOWS = "Integer.IsGreater(Container(455).NumItems,0)"
+RECENT_WIDTHS = (("s", 150), ("m", 210), ("l", 270), ("xl", 340))
 
-def wide_tile(width, height, focused, cid=None):
-    """Search page tiles: icon and words side by side on a see-through surface over the backdrop."""
-    body = [
-        img(0, 0, width, height, "av-r10.png", "B3141A21", border=10),
-        img(28, height // 2 - 24, 48, 48, "$INFO[ListItem.Property(icon)]", INK if focused else INK2),
-        # one line: centred beside the icon; with a second line: the two stacked around the middle
-        lbl(96, 0, width - 116, height, "font13", INK, "[B]$INFO[ListItem.Label][/B]",
-            visible="String.IsEmpty(ListItem.Label2)", extra="<scroll>true</scroll>" if focused else ""),
-        lbl(96, height // 2 - 46, width - 116, 50, "font13", INK, "[B]$INFO[ListItem.Label][/B]",
-            visible="!String.IsEmpty(ListItem.Label2)", extra="<scroll>true</scroll>" if focused else ""),
-        lbl(96, height // 2 + 2, width - 116, 40, "font10", INK3, "$INFO[ListItem.Label2]",
-            visible="!String.IsEmpty(ListItem.Label2)"),
-    ]
+
+def _recent_chip(width, focused):
+    me = "Control.HasFocus(453)" if focused else "false"
+    parts = [img(0, 0, width, 42, "av-pill42.png", INK, border=21, visible=me),
+             img(0, 0, width, 42, "av-pill42.png", S2, border=21, visible=neg(me)),
+             lbl(0, 0, width, 42, "font10", GROUND, "$INFO[ListItem.Label]", align="center", visible=me),
+             lbl(0, 0, width, 42, "font10", INK2, "$INFO[ListItem.Label]", align="center", visible=neg(me))]
     if focused:
-        body.insert(0, img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
-                           visible=f"Control.HasFocus({cid})"))
-        return group(PAD, 16, width, height, "\n".join(body), extra=zoom_when(f"Control.HasFocus({cid})", 104, "auto"))
-    return group(PAD, 16, width, height, "\n".join(body))
+        parts.insert(0, img(-5, -5, width + 10, 52, "av-pill52-ring.png", CYAN, border=26, visible=me))
+    return group(16, 14, width, 42, "\n".join(parts))
+
+
+def _captioned_poster(width, height, focused, cid):
+    """A result: the poster with its title and year under it."""
+    card = poster_card(width, height, focused, cid=cid)
+    return lines(card,
+                 lbl(PAD, 16 + height + 10, width, 30, "font10", INK, "[B]$INFO[ListItem.Label][/B]",
+                     extra="<scroll>true</scroll>" if focused else ""),
+                 lbl(PAD, 16 + height + 40, width, 28, "font10", INK3, "$INFO[ListItem.Label2]"))
+
+
+def _results_row(control_id, top, nav):
+    return lines(
+        f'<control type="list" id="{control_id}"><left>{X - PAD}</left><top>{top}</top><width>{1920 - X + PAD}</width>'
+        f'<height>400</height><orientation>horizontal</orientation>'
+        f'<scrolltime tween="quadratic" easing="out">200</scrolltime>{nav}',
+        '<itemlayout width="220" height="400">', _captioned_poster(200, 300, False, control_id), "</itemlayout>",
+        '<focusedlayout width="220" height="400">', _captioned_poster(200, 300, True, control_id), "</focusedlayout>",
+        "</control>")
+
+
+def _bar_button(control_id, left, width, texture, nav, visible=None):
+    return (f'<control type="button" id="{control_id}"><left>{left}</left><top>58</top><width>{width}</width>'
+            f'<height>84</height><texturefocus border="42">av-{texture}-focus.png</texturefocus>'
+            f'<texturenofocus border="42">av-{texture}.png</texturenofocus><label></label>{nav}{_visible(visible)}</control>')
+
+
+def search_view():
+    """Board 6: the search bar with From phone (and Unpair) beside it, recent searches, Films and Shows rows."""
+    paired = "!String.IsEmpty(Window.Property(search_paired))"
+    has_query = "!String.IsEmpty(Window.Property(search_query))"
+    down_from_bar = [(HAS_RECENT, 453), (f"{neg(HAS_RECENT)} + {HAS_FILMS}", 454),
+                     (f"{neg(HAS_RECENT)} + !{HAS_FILMS}", 455)]
+    chips = []
+    for size, width in RECENT_WIDTHS:
+        cond = f"String.IsEqual(ListItem.Property(size),{size})"
+        chips += [f'<itemlayout width="{width + 12}" height="70" condition="{cond}">', _recent_chip(width, False),
+                  "</itemlayout>",
+                  f'<focusedlayout width="{width + 12}" height="70" condition="{cond}">', _recent_chip(width, True),
+                  "</focusedlayout>"]
+    return lines(
+        img(0, 0, 1920, 1080, SEARCH_ART, extra="<aspectratio>scale</aspectratio>"),
+        img(0, 0, 1920, 1080, "av-shade-search.png"),
+        # the bar
+        _bar_button(450, X - 6, 992, "bar", _nav(left=100, right=451, down=down_from_bar)),
+        img(X + 22, 84, 32, 32, "av-icon-search.png", INK2),
+        lbl(X + 72, 64, 700, 72, "font13", INK, "$INFO[Window.Property(search_query)]", visible=has_query),
+        lbl(X + 72, 64, 700, 72, "font13", INK3, "$INFO[Window.Property(search_placeholder)]",
+            visible=neg(has_query)),
+        lbl(X + 600, 64, 340, 72, "font10", INK3, "$INFO[Window.Property(search_hint)]", align="right"),
+        # From phone, Unpair
+        _bar_button(451, X + 994, 340, "btn84", _nav(left=450, right=[(paired, 452)], down=down_from_bar)),
+        img(X + 1024, 86, 28, 28, "av-icon-smartphone.png", INK),
+        lbl(X + 1064, 64, 260, 72, "font13", INK, "[B]$INFO[Window.Property(search_phone_label)][/B]"),
+        group(0, 0, 1920, 1080, lines(
+            _bar_button(452, X + 1342, 300, "btn84", _nav(left=451, down=down_from_bar)),
+            lbl(X + 1372, 64, 260, 72, "font13", INK, "[B]$INFO[Window.Property(search_unpair_label)][/B]"),
+        ), visible=paired),
+        # recent searches
+        lbl(X, 162, 100, 42, "font10", INK3, "$INFO[Window.Property(search_recent_label)]", visible=HAS_RECENT),
+        f'<control type="list" id="453"><left>{X + 84}</left><top>148</top><width>{1920 - X - 100}</width>'
+        '<height>70</height><orientation>horizontal</orientation>'
+        + _nav(up=450, left=100, down=[(HAS_FILMS, 454), (f"!{HAS_FILMS}", 455)]),
+        *chips,
+        "</control>",
+        # results
+        lbl(X, 240, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(search_films_title)]"),
+        _results_row(454, 276, _nav(left=100, up=[(HAS_RECENT, 453), (neg(HAS_RECENT), 450)], down=455)),
+        # Shows: under Films, or in its place when no film matched
+        group(0, 0, 1920, 1080, lines(
+            lbl(X, 694, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(search_shows_title)]"),
+            _results_row(455, 730, _nav(left=100, up=[(HAS_FILMS, 454), (f"!{HAS_FILMS} + {HAS_RECENT}", 453),
+                                                      (f"!{HAS_FILMS} + {neg(HAS_RECENT)}", 450)])),
+        ), extra=f'<animation effect="slide" start="0,0" end="0,-454" time="0" condition="!{HAS_FILMS}">'
+                 'Conditional</animation>'),
+        lbl(X, 400, 1920 - 2 * X, 60, "font13", INK2, "$INFO[Window.Property(search_empty)]", align="center"),
+    )
 
 
 def backdrop(texture):
@@ -730,11 +803,6 @@ def grid():
         "</itemlayout>",
         f'<focusedlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', genre_card(gw, gh, True, cid=401),
         "</focusedlayout>",
-        # Search: four wide tiles across, six rows of 150 px
-        f'<itemlayout width="422" height="150" condition="{WIDE_TILES}">', wide_tile(400, 120, False, cid=401),
-        "</itemlayout>",
-        f'<focusedlayout width="422" height="150" condition="{WIDE_TILES}">', wide_tile(400, 120, True, cid=401),
-        "</focusedlayout>",
         # My TorBox and other tiles: posters, three rows of 300 px
         f'<itemlayout width="{cw + 22}" height="300">', poster_card(cw, ch, False, cid=401), "</itemlayout>",
         f'<focusedlayout width="{cw + 22}" height="300">', poster_card(cw, ch, True, cid=401), "</focusedlayout>",
@@ -752,7 +820,6 @@ def grid():
     ), visible="!String.IsEmpty(Window.Property(grid_empty))")
     skeleton = lines(*[img(X + i * 202, 534, cw, ch, "av-r10.png", S2, border=10, extra=PULSE) for i in range(8)])
     return lines(
-        group(0, 0, 1920, 1080, backdrop(SEARCH_ART), visible=WIDE_TILES),
         group(0, 0, 1920, 1080, peek(400, text_extra=(
             '<animation effect="slide" start="0,0" end="0,72" time="0" '
             f'condition="{CHIPS_ON}">Conditional</animation>')),
@@ -1236,6 +1303,8 @@ SECTIONS = {
     ("novaflix-login.xml", "login"): login,
     ("novaflix-app.xml", "push-related"): menu_push,
     ("novaflix-app.xml", "related"): related,
+    ("novaflix-app.xml", "push-search"): menu_push,
+    ("novaflix-app.xml", "search"): search_view,
 }
 
 

@@ -84,18 +84,6 @@ def load(key, page=1, chips=True):
         titles, more = library.by_genre(media_type, int(genre_id), page)
         group = dict(GENRE_GROUPS)[media_type]
         return _titles_page(f"{names.get(int(genre_id), '?')} · {text(group)}", titles, more)
-    if name == "search" and not arg:
-        from resources.lib.net import phone_keyboard
-        phone = [cards.tile(text(30318), ("search_phone",), icon="smartphone")]
-        if phone_keyboard.load_pairing(paths.profile_dir()):
-            phone.append(cards.tile(text(30324), ("phone_unpair",), icon="cancel"))
-        recent = [cards.tile(q, ("grid", f"search:{q}"), icon="history") for q in searches.recent(paths.profile_dir())]
-        return Page(text(30002), [cards.tile(text(30031), ("search_new",), icon="search")] + phone + recent)
-    if name == "search":
-        library = _library()
-        searches.remember(paths.profile_dir(), arg)
-        titles, more = library.search(arg, page)
-        return _titles_page(text(30245) % arg, titles, more)
     if name == "torbox" and not arg:
         return _service_torrents(text)
     if name == "torbox":
@@ -108,6 +96,24 @@ SORT_STRINGS = {"popular": 30487, "rating": 30488, "newest": 30489, "oldest": 30
 
 def year_label(year):
     return {"this_year": ui.string(30493), "older": ui.string(30494)}.get(year, year)
+
+
+def search_results(query, pages=2):
+    """Board 6: (film cards, show cards) for a search: the first `pages` TMDB pages, split by type."""
+    library = _library()
+    searches.remember(paths.profile_dir(), query)
+    found, more, page = [], True, 1
+    while more and page <= pages:
+        titles, more = library.search(query, page)
+        found.extend(titles)
+        page += 1
+    seen, films, shows = set(), [], []
+    for title in found:
+        if title.key in seen:
+            continue
+        seen.add(title.key)
+        (films if title.is_movie else shows).append(cards.title_card(title, ui.string))
+    return films, shows
 
 
 def chip_size(label, value):

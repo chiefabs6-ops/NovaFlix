@@ -20,6 +20,13 @@ GENRE_TAB_FILMS = 411    # Genres: Films / Shows tabs
 GENRE_TAB_SHOWS = 412
 GRID_TABS = 413          # My List: All / Films / Shows
 GRID_CHIPS = 420         # Explore lists: Sort / Genre / Year / Rating chips above the grid
+SEARCH_BAR = 450         # Search: the bar (opens the keyboard)
+SEARCH_PHONE = 451       # Search from phone
+SEARCH_UNPAIR = 452      # Unpair phone (only when one is paired)
+SEARCH_RECENT = 453      # recent searches as chips
+SEARCH_FILMS = 454       # results: Films row
+SEARCH_SHOWS = 455       # results: Shows row
+SEARCH_CONTROLS = (SEARCH_BAR, SEARCH_PHONE, SEARCH_UNPAIR, SEARCH_RECENT, SEARCH_FILMS, SEARCH_SHOWS)
 RELATED_ROWS = (800, 810, 820, 830, 840, 850)
 SHOW_PLAY = 500
 SHOW_FAVOURITE = 501
@@ -52,6 +59,6 @@ WINDOW_IDS = {
     "novaflix-menu.xml": [MENU_LIST],
     "novaflix-show.xml": [SHOW_PLAY, SHOW_FAVOURITE, SHOW_RELATED, SHOW_SEASON, SHOW_EPISODES, SHOW_PLOT],
     "novaflix-app.xml": [SIDEBAR, SIDEBAR_SETTINGS, MENU_GROUP, HERO_PLAY, HERO_INFO, HERO_PLOT, HERO_DOTS, *HOME_ROWS, HOME_RETRY, GRID, GRID_TILES, GRID_EMPTY_ACTION,
-                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, GRID_TABS,
+                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, GRID_TABS, *SEARCH_CONTROLS,
                          *RELATED_ROWS],
 }

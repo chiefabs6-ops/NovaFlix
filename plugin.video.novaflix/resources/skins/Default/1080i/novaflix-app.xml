@@ -360,12 +360,6 @@
 <animation type="Conditional" condition="[Control.HasFocus(100) | Control.HasFocus(101)]" reversible="true"><effect type="fade" start="100" end="45" time="250"/><effect type="slide" start="0,0" end="40,0" time="250" tween="cubic" easing="out"/></animation>
       <!-- /gen:push-grid -->
       <!-- gen:grid -->
-<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>String.IsEqual(Window.Property(grid_tiles),wide)</visible>
-<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">av-search-backdrop.jpg</texture><aspectratio>scale</aspectratio><fadetime>400</fadetime></control>
-<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="4005070A">av-white.png</texture></control>
-<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
-<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
-</control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>!String.IsEmpty(Window.Property(grid_peek)) + Integer.IsGreater(Container(400).NumItems,0)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(400).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
@@ -586,25 +580,6 @@
 <control type="image"><left>0</left><top>0</top><width>400</width><height>152</height><texture diffuse="av-mask-wide10.png" background="true">$INFO[ListItem.Art(thumb)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>400</width><height>152</height><texture diffuse="av-mask-wide10.png">av-shade-hero.png</texture></control>
 <control type="label"><left>22</left><top>78</top><width>356</width><height>60</height><font>font45_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label]</label></control>
-</control>
-</focusedlayout>
-<itemlayout width="422" height="150" condition="String.IsEqual(Window.Property(grid_tiles),wide)">
-<control type="group"><left>18</left><top>16</top><width>400</width><height>120</height>
-<control type="image"><left>0</left><top>0</top><width>400</width><height>120</height><texture border="10" colordiffuse="B3141A21">av-r10.png</texture></control>
-<control type="image"><left>28</left><top>36</top><width>48</width><height>48</height><texture colordiffuse="FFD3D8DF">$INFO[ListItem.Property(icon)]</texture></control>
-<control type="label"><left>96</left><top>0</top><width>284</width><height>120</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><visible>String.IsEmpty(ListItem.Label2)</visible></control>
-<control type="label"><left>96</left><top>14</top><width>284</width><height>50</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><visible>!String.IsEmpty(ListItem.Label2)</visible></control>
-<control type="label"><left>96</left><top>62</top><width>284</width><height>40</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label><visible>!String.IsEmpty(ListItem.Label2)</visible></control>
-</control>
-</itemlayout>
-<focusedlayout width="422" height="150" condition="String.IsEqual(Window.Property(grid_tiles),wide)">
-<control type="group"><left>18</left><top>16</top><width>400</width><height>120</height><animation effect="zoom" start="100" end="104" time="150" center="auto" condition="Control.HasFocus(401)" reversible="true">Conditional</animation>
-<control type="image"><left>-6</left><top>-6</top><width>412</width><height>132</height><texture border="10" colordiffuse="FFFFFFFF">av-r10-ring.png</texture><visible>Control.HasFocus(401)</visible></control>
-<control type="image"><left>0</left><top>0</top><width>400</width><height>120</height><texture border="10" colordiffuse="B3141A21">av-r10.png</texture></control>
-<control type="image"><left>28</left><top>36</top><width>48</width><height>48</height><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Property(icon)]</texture></control>
-<control type="label"><left>96</left><top>0</top><width>284</width><height>120</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><scroll>true</scroll><visible>String.IsEmpty(ListItem.Label2)</visible></control>
-<control type="label"><left>96</left><top>14</top><width>284</width><height>50</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><scroll>true</scroll><visible>!String.IsEmpty(ListItem.Label2)</visible></control>
-<control type="label"><left>96</left><top>62</top><width>284</width><height>40</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label><visible>!String.IsEmpty(ListItem.Label2)</visible></control>
 </control>
 </focusedlayout>
 <itemlayout width="202" height="300">
@@ -1041,6 +1016,201 @@
       <!-- /gen:related -->
     </control>
 
+    <!-- ================= SEARCH VIEW (board 6) ================= -->
+    <control type="group">
+      <visible>String.IsEqual(Window.Property(view),search)</visible>
+      <animation effect="fade" start="0" end="100" time="200">Visible</animation>
+      <!-- gen:push-search -->
+<animation type="Conditional" condition="[Control.HasFocus(100) | Control.HasFocus(101)]" reversible="true"><effect type="fade" start="100" end="45" time="250"/><effect type="slide" start="0,0" end="40,0" time="250" tween="cubic" easing="out"/></animation>
+      <!-- /gen:push-search -->
+      <!-- gen:search -->
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-search-backdrop.jpg</texture><aspectratio>scale</aspectratio></control>
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-search.png</texture></control>
+<control type="button" id="450"><left>178</left><top>58</top><width>992</width><height>84</height><texturefocus border="42">av-bar-focus.png</texturefocus><texturenofocus border="42">av-bar.png</texturenofocus><label></label><onleft>100</onleft><onright>451</onright><ondown condition="!String.IsEmpty(Window.Property(search_has_recent))">453</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + Integer.IsGreater(Container(454).NumItems,0)">454</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + !Integer.IsGreater(Container(454).NumItems,0)">455</ondown></control>
+<control type="image"><left>206</left><top>84</top><width>32</width><height>32</height><texture colordiffuse="FFD3D8DF">av-icon-search.png</texture></control>
+<control type="label"><left>256</left><top>64</top><width>700</width><height>72</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_query)]</label><visible>!String.IsEmpty(Window.Property(search_query))</visible></control>
+<control type="label"><left>256</left><top>64</top><width>700</width><height>72</height><font>font13</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_placeholder)]</label><visible>String.IsEmpty(Window.Property(search_query))</visible></control>
+<control type="label"><left>784</left><top>64</top><width>340</width><height>72</height><font>font10</font><textcolor>FF8F98A4</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(search_hint)]</label></control>
+<control type="button" id="451"><left>1178</left><top>58</top><width>340</width><height>84</height><texturefocus border="42">av-btn84-focus.png</texturefocus><texturenofocus border="42">av-btn84.png</texturenofocus><label></label><onleft>450</onleft><onright condition="!String.IsEmpty(Window.Property(search_paired))">452</onright><ondown condition="!String.IsEmpty(Window.Property(search_has_recent))">453</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + Integer.IsGreater(Container(454).NumItems,0)">454</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + !Integer.IsGreater(Container(454).NumItems,0)">455</ondown></control>
+<control type="image"><left>1208</left><top>86</top><width>28</width><height>28</height><texture colordiffuse="FFFFFFFF">av-icon-smartphone.png</texture></control>
+<control type="label"><left>1248</left><top>64</top><width>260</width><height>72</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[Window.Property(search_phone_label)][/B]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>!String.IsEmpty(Window.Property(search_paired))</visible>
+<control type="button" id="452"><left>1526</left><top>58</top><width>300</width><height>84</height><texturefocus border="42">av-btn84-focus.png</texturefocus><texturenofocus border="42">av-btn84.png</texturenofocus><label></label><onleft>451</onleft><ondown condition="!String.IsEmpty(Window.Property(search_has_recent))">453</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + Integer.IsGreater(Container(454).NumItems,0)">454</ondown><ondown condition="String.IsEmpty(Window.Property(search_has_recent)) + !Integer.IsGreater(Container(454).NumItems,0)">455</ondown></control>
+<control type="label"><left>1556</left><top>64</top><width>260</width><height>72</height><font>font13</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[Window.Property(search_unpair_label)][/B]</label></control>
+</control>
+<control type="label"><left>184</left><top>162</top><width>100</width><height>42</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_recent_label)]</label><visible>!String.IsEmpty(Window.Property(search_has_recent))</visible></control>
+<control type="list" id="453"><left>268</left><top>148</top><width>1636</width><height>70</height><orientation>horizontal</orientation><onup>450</onup><onleft>100</onleft><ondown condition="Integer.IsGreater(Container(454).NumItems,0)">454</ondown><ondown condition="!Integer.IsGreater(Container(454).NumItems,0)">455</ondown>
+<itemlayout width="162" height="70" condition="String.IsEqual(ListItem.Property(size),s)">
+<control type="group"><left>16</left><top>14</top><width>150</width><height>42</height>
+<control type="image"><left>0</left><top>0</top><width>150</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>false</visible></control>
+<control type="image"><left>0</left><top>0</top><width>150</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>150</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>150</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="162" height="70" condition="String.IsEqual(ListItem.Property(size),s)">
+<control type="group"><left>16</left><top>14</top><width>150</width><height>42</height>
+<control type="image"><left>-5</left><top>-5</top><width>160</width><height>52</height><texture border="26" colordiffuse="FF00A6D6">av-pill52-ring.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>150</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>150</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>150</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>150</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!Control.HasFocus(453)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="222" height="70" condition="String.IsEqual(ListItem.Property(size),m)">
+<control type="group"><left>16</left><top>14</top><width>210</width><height>42</height>
+<control type="image"><left>0</left><top>0</top><width>210</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>false</visible></control>
+<control type="image"><left>0</left><top>0</top><width>210</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>210</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>210</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="222" height="70" condition="String.IsEqual(ListItem.Property(size),m)">
+<control type="group"><left>16</left><top>14</top><width>210</width><height>42</height>
+<control type="image"><left>-5</left><top>-5</top><width>220</width><height>52</height><texture border="26" colordiffuse="FF00A6D6">av-pill52-ring.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>210</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>210</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>210</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>210</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!Control.HasFocus(453)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="282" height="70" condition="String.IsEqual(ListItem.Property(size),l)">
+<control type="group"><left>16</left><top>14</top><width>270</width><height>42</height>
+<control type="image"><left>0</left><top>0</top><width>270</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>false</visible></control>
+<control type="image"><left>0</left><top>0</top><width>270</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>270</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>270</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="282" height="70" condition="String.IsEqual(ListItem.Property(size),l)">
+<control type="group"><left>16</left><top>14</top><width>270</width><height>42</height>
+<control type="image"><left>-5</left><top>-5</top><width>280</width><height>52</height><texture border="26" colordiffuse="FF00A6D6">av-pill52-ring.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>270</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>270</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>270</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>270</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!Control.HasFocus(453)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="352" height="70" condition="String.IsEqual(ListItem.Property(size),xl)">
+<control type="group"><left>16</left><top>14</top><width>340</width><height>42</height>
+<control type="image"><left>0</left><top>0</top><width>340</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>false</visible></control>
+<control type="image"><left>0</left><top>0</top><width>340</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>340</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>340</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="352" height="70" condition="String.IsEqual(ListItem.Property(size),xl)">
+<control type="group"><left>16</left><top>14</top><width>340</width><height>42</height>
+<control type="image"><left>-5</left><top>-5</top><width>350</width><height>52</height><texture border="26" colordiffuse="FF00A6D6">av-pill52-ring.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>340</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>Control.HasFocus(453)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>340</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>340</width><height>42</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>Control.HasFocus(453)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>340</width><height>42</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><visible>!Control.HasFocus(453)</visible></control>
+</control>
+</focusedlayout>
+</control>
+<control type="label"><left>184</left><top>240</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_films_title)]</label></control>
+<control type="list" id="454"><left>166</left><top>276</top><width>1754</width><height>400</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="!String.IsEmpty(Window.Property(search_has_recent))">453</onup><onup condition="String.IsEmpty(Window.Property(search_has_recent))">450</onup><ondown>455</ondown>
+<itemlayout width="220" height="400">
+<control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
+<control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture diffuse="av-mask-poster10.png" background="true">$INFO[ListItem.Art(poster)]</texture><aspectratio>scale</aspectratio><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FFD3D8DF">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FF00A6D6">av-icon-chevron_right.png</texture><visible>String.IsEqual(ListItem.Property(kind),more)</visible></control>
+<control type="label"><left>14</left><top>156</top><width>172</width><height>70</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>[String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="label"><left>14</left><top>226</top><width>172</width><height>60</height><font>font10</font><textcolor>FF8F98A4</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label2]</label><wrapmultiline>true</wrapmultiline><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>12</left><top>12</top><width>130</width><height>32</height><texture border="16" colordiffuse="D9000000">av-pill32.png</texture><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="label"><left>12</left><top>12</top><width>130</width><height>32</height><font>font10</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Property(dub)]</label><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="image"><left>10</left><top>10</top><width>96</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>96</width><height>32</height><font>font_flag</font><textcolor>FF35CDF5</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>58</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>58</width><height>32</height><font>font_flag</font><textcolor>FF3FD28F</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>116</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>116</width><height>32</height><font>font_flag</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
+</control>
+<control type="label"><left>18</left><top>326</top><width>200</width><height>30</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label></control>
+<control type="label"><left>18</left><top>356</top><width>200</width><height>28</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label></control>
+</itemlayout>
+<focusedlayout width="220" height="400">
+<control type="group"><left>18</left><top>16</top><width>200</width><height>300</height><animation effect="zoom" start="100" end="104" time="150" center="auto" condition="Control.HasFocus(454)" reversible="true">Conditional</animation>
+<control type="image"><left>-6</left><top>-6</top><width>212</width><height>312</height><texture border="10" colordiffuse="FFFFFFFF">av-r10-ring.png</texture><visible>Control.HasFocus(454)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
+<control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture diffuse="av-mask-poster10.png" background="true">$INFO[ListItem.Art(poster)]</texture><aspectratio>scale</aspectratio><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FFD3D8DF">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FF00A6D6">av-icon-chevron_right.png</texture><visible>String.IsEqual(ListItem.Property(kind),more)</visible></control>
+<control type="label"><left>14</left><top>156</top><width>172</width><height>70</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>[String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="label"><left>14</left><top>226</top><width>172</width><height>60</height><font>font10</font><textcolor>FF8F98A4</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label2]</label><wrapmultiline>true</wrapmultiline><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>12</left><top>12</top><width>130</width><height>32</height><texture border="16" colordiffuse="D9000000">av-pill32.png</texture><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="label"><left>12</left><top>12</top><width>130</width><height>32</height><font>font10</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Property(dub)]</label><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="image"><left>10</left><top>10</top><width>96</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>96</width><height>32</height><font>font_flag</font><textcolor>FF35CDF5</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>58</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>58</width><height>32</height><font>font_flag</font><textcolor>FF3FD28F</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>116</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>116</width><height>32</height><font>font_flag</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
+</control>
+<control type="label"><left>18</left><top>326</top><width>200</width><height>30</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><scroll>true</scroll></control>
+<control type="label"><left>18</left><top>356</top><width>200</width><height>28</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label></control>
+</focusedlayout>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-454" time="0" condition="!Integer.IsGreater(Container(454).NumItems,0)">Conditional</animation>
+<control type="label"><left>184</left><top>694</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_shows_title)]</label></control>
+<control type="list" id="455"><left>166</left><top>730</top><width>1754</width><height>400</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="Integer.IsGreater(Container(454).NumItems,0)">454</onup><onup condition="!Integer.IsGreater(Container(454).NumItems,0) + !String.IsEmpty(Window.Property(search_has_recent))">453</onup><onup condition="!Integer.IsGreater(Container(454).NumItems,0) + String.IsEmpty(Window.Property(search_has_recent))">450</onup>
+<itemlayout width="220" height="400">
+<control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
+<control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture diffuse="av-mask-poster10.png" background="true">$INFO[ListItem.Art(poster)]</texture><aspectratio>scale</aspectratio><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FFD3D8DF">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FF00A6D6">av-icon-chevron_right.png</texture><visible>String.IsEqual(ListItem.Property(kind),more)</visible></control>
+<control type="label"><left>14</left><top>156</top><width>172</width><height>70</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>[String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="label"><left>14</left><top>226</top><width>172</width><height>60</height><font>font10</font><textcolor>FF8F98A4</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label2]</label><wrapmultiline>true</wrapmultiline><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>12</left><top>12</top><width>130</width><height>32</height><texture border="16" colordiffuse="D9000000">av-pill32.png</texture><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="label"><left>12</left><top>12</top><width>130</width><height>32</height><font>font10</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Property(dub)]</label><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="image"><left>10</left><top>10</top><width>96</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>96</width><height>32</height><font>font_flag</font><textcolor>FF35CDF5</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>58</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>58</width><height>32</height><font>font_flag</font><textcolor>FF3FD28F</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>116</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>116</width><height>32</height><font>font_flag</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
+</control>
+<control type="label"><left>18</left><top>326</top><width>200</width><height>30</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label></control>
+<control type="label"><left>18</left><top>356</top><width>200</width><height>28</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label></control>
+</itemlayout>
+<focusedlayout width="220" height="400">
+<control type="group"><left>18</left><top>16</top><width>200</width><height>300</height><animation effect="zoom" start="100" end="104" time="150" center="auto" condition="Control.HasFocus(455)" reversible="true">Conditional</animation>
+<control type="image"><left>-6</left><top>-6</top><width>212</width><height>312</height><texture border="10" colordiffuse="FFFFFFFF">av-r10-ring.png</texture><visible>Control.HasFocus(455)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
+<control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
+<control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture diffuse="av-mask-poster10.png" background="true">$INFO[ListItem.Art(poster)]</texture><aspectratio>scale</aspectratio><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FFD3D8DF">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>68</left><top>80</top><width>64</width><height>64</height><texture colordiffuse="FF00A6D6">av-icon-chevron_right.png</texture><visible>String.IsEqual(ListItem.Property(kind),more)</visible></control>
+<control type="label"><left>14</left><top>156</top><width>172</width><height>70</height><font>font12</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>[String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]</visible></control>
+<control type="label"><left>14</left><top>226</top><width>172</width><height>60</height><font>font10</font><textcolor>FF8F98A4</textcolor><align>center</align><aligny>top</aligny><label>$INFO[ListItem.Label2]</label><wrapmultiline>true</wrapmultiline><visible>String.IsEqual(ListItem.Property(kind),tile)</visible></control>
+<control type="image"><left>12</left><top>12</top><width>130</width><height>32</height><texture border="16" colordiffuse="D9000000">av-pill32.png</texture><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="label"><left>12</left><top>12</top><width>130</width><height>32</height><font>font10</font><textcolor>FFFFFFFF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Property(dub)]</label><visible>!String.IsEmpty(ListItem.Property(dub))</visible></control>
+<control type="image"><left>10</left><top>10</top><width>96</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>96</width><height>32</height><font>font_flag</font><textcolor>FF35CDF5</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),next)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>58</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>58</width><height>32</height><font>font_flag</font><textcolor>FF3FD28F</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),new)</visible></control>
+<control type="image"><left>10</left><top>10</top><width>116</width><height>32</height><texture border="16" colordiffuse="B305070A">av-pill32.png</texture><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="label"><left>10</left><top>10</top><width>116</width><height>32</height><font>font_flag</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]</label><visible>String.IsEqual(ListItem.Property(tag),upcoming)</visible></control>
+<control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
+</control>
+<control type="label"><left>18</left><top>326</top><width>200</width><height>30</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><scroll>true</scroll></control>
+<control type="label"><left>18</left><top>356</top><width>200</width><height>28</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[ListItem.Label2]</label></control>
+</focusedlayout>
+</control>
+</control>
+<control type="label"><left>184</left><top>400</top><width>1552</width><height>60</height><font>font13</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[Window.Property(search_empty)]</label></control>
+      <!-- /gen:search -->
+    </control>
+
     <!-- ================= SIDEBAR / MENU (generated: tools/gen_layouts.py) ================= -->
     <!-- gen:sidebar -->
 <!-- Closed: a 112 px rail of icons over the page. Open (focus in group 9100): a dark fade from the left,
@@ -1053,7 +1223,7 @@
 <control type="list" id="100">
 <left>0</left><top>160</top><width>420</width><height>800</height>
 <orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">120</scrolltime>
-<ondown>101</ondown><onright condition="String.IsEqual(Window.Property(view),home) + String.IsEmpty(Window.Property(offline))">201</onright><onright condition="String.IsEqual(Window.Property(view),home) + !String.IsEmpty(Window.Property(offline))">340</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_empty_action))">410</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))">401</onright><onright condition="String.IsEqual(Window.Property(view),grid)">400</onright><onright condition="String.IsEqual(Window.Property(view),related)">800</onright>
+<ondown>101</ondown><onright condition="String.IsEqual(Window.Property(view),home) + String.IsEmpty(Window.Property(offline))">201</onright><onright condition="String.IsEqual(Window.Property(view),home) + !String.IsEmpty(Window.Property(offline))">340</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_empty_action))">410</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))">401</onright><onright condition="String.IsEqual(Window.Property(view),grid)">400</onright><onright condition="String.IsEqual(Window.Property(view),related)">800</onright><onright condition="String.IsEqual(Window.Property(view),search)">450</onright>
 <itemlayout width="420" height="60">
 <control type="image"><left>41</left><top>15</top><width>30</width><height>30</height><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),main) + false</visible></control>
 <control type="image"><left>41</left><top>15</top><width>30</width><height>30</height><texture colordiffuse="FF00A6D6">$INFO[ListItem.Property(icon)]</texture><visible>String.IsEqual(ListItem.Property(kind),main) + true + !String.IsEmpty(ListItem.Property(active)) + [Control.HasFocus(100) | Control.HasFocus(101)]</visible></control>
@@ -1106,7 +1276,7 @@
 <control type="button" id="101">
 <left>0</left><top>990</top><width>420</width><height>60</height>
 <texturefocus colordiffuse="00FFFFFF">av-white.png</texturefocus><texturenofocus colordiffuse="00FFFFFF">av-white.png</texturenofocus>
-<label></label><onup>100</onup><onright condition="String.IsEqual(Window.Property(view),home) + String.IsEmpty(Window.Property(offline))">201</onright><onright condition="String.IsEqual(Window.Property(view),home) + !String.IsEmpty(Window.Property(offline))">340</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_empty_action))">410</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))">401</onright><onright condition="String.IsEqual(Window.Property(view),grid)">400</onright><onright condition="String.IsEqual(Window.Property(view),related)">800</onright>
+<label></label><onup>100</onup><onright condition="String.IsEqual(Window.Property(view),home) + String.IsEmpty(Window.Property(offline))">201</onright><onright condition="String.IsEqual(Window.Property(view),home) + !String.IsEmpty(Window.Property(offline))">340</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_empty_action))">410</onright><onright condition="String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))">401</onright><onright condition="String.IsEqual(Window.Property(view),grid)">400</onright><onright condition="String.IsEqual(Window.Property(view),related)">800</onright><onright condition="String.IsEqual(Window.Property(view),search)">450</onright>
 </control>
 </control>
 <control type="image"><left>0</left><top>1002</top><width>5</width><height>36</height><texture colordiffuse="FF00A6D6">av-white.png</texture><visible>Control.HasFocus(101)</visible></control>

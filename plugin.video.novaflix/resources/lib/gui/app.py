@@ -43,7 +43,7 @@ EMPTY_ICONS = {"continue": "av-icon-play_circle.png", "mylist": "av-icon-bookmar
 def tiles_page(key):
     """Pages of tiles (Search, Genres, My TorBox) use the full-height grid without the title peek."""
     name, _, arg = key.partition(":")
-    return (name == "search" and not arg) or name == "genres" or (name == "torbox" and not arg)
+    return name == "genres" or (name == "torbox" and not arg)
 
 
 def genre_tab(key):
@@ -99,8 +99,6 @@ class GridView:
                      "grid_chips", "grid_tabs"):
             w.setProperty(prop, "")
         w.setProperty("grid_genre_tab", genre_tab(key))
-        search_page = key == "search"
-        w.setProperty("grid_tiles", "wide" if search_page else "")  # Search: wide tiles over a backdrop
         self._fetch(1)
 
     def _fetch(self, page_no):
@@ -242,6 +240,8 @@ class App:
         self.home = HomeView(self)
         self.grid = GridView(self)
         self.related = RelatedView(self)
+        from resources.lib.gui.search import SearchView
+        self.search = SearchView(self)
         self.checks = AvailabilityChecks(self)
         self.watch = PlaybackWatch()
         self.explore_open = False
@@ -254,7 +254,7 @@ class App:
 
     def on_init(self):
         if self._started:  # Kodi calls onInit again after the title page or fullscreen video
-            if self.view in ("grid", "related"):
+            if self.view in ("grid", "related", "search"):
                 self.focus_view()
             key = actions.take_open_show()  # End episode pressed during the video
             if key:
@@ -316,7 +316,7 @@ class App:
         if not self._busy:  # a dialog or the title page on top takes the phone's search itself
             text = actions.phone_search()
             if text:
-                self.open_grid(f"search:{text}")
+                self._show_search(text)
 
     # -- navigation ----------------------------------------------------------------
 
@@ -340,7 +340,10 @@ class App:
 
     def _open(self, key):
         name, _, arg = key.partition(":")
-        if name == "more":
+        if name == "search":
+            self._set_view("search", "search")
+            self.search.load(arg)
+        elif name == "more":
             media_type, _, tmdb_id = arg.partition(":")
             self._set_view("related", "related")
             self.related.load(media_type, tmdb_id)
@@ -349,7 +352,7 @@ class App:
             self.grid.load(key)
 
     def back(self):
-        if self.view not in ("grid", "related"):
+        if self.view not in ("grid", "related", "search"):
             self.close()
             return
         if self.stack:
@@ -369,6 +372,8 @@ class App:
             # an empty grid cannot take focus (Kodi refuses an empty container)
         elif self.view == "related":
             self.related.focus()
+        elif self.view == "search":
+            self.search.focus()
         else:
             self.window.setFocusId(ids.HOME_RETRY if self.window.getProperty("offline") else ids.HERO_PLAY)
 
@@ -425,6 +430,8 @@ class App:
             card = self.grid.selected()
             if card:
                 self.run(card.action)
+        elif control_id in ids.SEARCH_CONTROLS:
+            self.search.on_click(control_id)
         elif control_id == ids.GRID_TABS:
             tab = self.grid.selected_tab()
             if tab:
@@ -458,13 +465,13 @@ class App:
         elif kind == "search_new":
             text = actions.search_keyboard()
             if text:
-                self.open_grid(f"search:{text}")
+                self._show_search(text)
         elif kind == "search_phone":
             text = actions.search_phone()
             if text:
-                self.open_grid(f"search:{text}")
-            elif self.grid.key == "search":
-                self.grid.load("search")  # the Unpair tile appears once a phone is paired
+                self._show_search(text)
+            elif self.view == "search":
+                self.search.load(self.search.query)  # Unpair appears once a phone is paired
         elif kind == "phone_unpair":
             if actions.unpair_phone():
                 self.grid.load(self.grid.key)
@@ -473,11 +480,16 @@ class App:
             self.grid.load(self.grid.key)
         elif kind == "plugin_play":
             actions.play_url(action[1])
-        elif kind == "swap":  # another tab of the same list: it replaces the list, so Back still leaves it
+        elif kind == "swap":  # another tab or search on the same screen: it replaces it, so Back still leaves it
             if self.stack:
                 self.stack[-1] = action[1]
-            self.grid.tab_focus = True
-            self.grid.load(action[1])
+            else:
+                self.stack.append(action[1])
+            if action[1].partition(":")[0] == "search":
+                self._open(action[1])
+            else:
+                self.grid.tab_focus = True
+                self.grid.load(action[1])
         elif kind == "chip":
             try:
                 key = actions.choose_filter_part(action[1], action[2], action[3])
@@ -489,6 +501,13 @@ class App:
                     self.stack[-1] = key  # the same list with other choices: Back still leaves it
                 self.grid.chip_focus = action[3]
                 self.grid.load(key)
+
+    def _show_search(self, text):
+        """A search's results: in place on the Search screen, else the Search screen opened with them."""
+        if self.view == "search":
+            self.run(("swap", f"search:{text}"))
+        else:
+            self.open_grid(f"search:{text}")
 
     def settings_menu(self):
         """Settings: the add-on settings, plus My TorBox."""
