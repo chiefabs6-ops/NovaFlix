@@ -138,11 +138,21 @@ def _arrange(shown, cache, ready_first=True):
     return playable, unchecked, blocked
 
 
-def _precheck(rd, shown, wanted, cache, needed, heading):
-    progress = ui.Progress(heading, ui.string(30195) % service.label())
+def _precheck(rd, shown, wanted, cache, needed, heading, progress=None):
+    """The TorBox cache check. With `progress` (the finding-sources window, board 7) it is that window's last
+    step and closes it; else it has a window of its own."""
+    own = progress is None
+    if own:
+        progress = ui.Progress(heading, ui.string(30195) % service.label())
+    else:
+        progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
     try:
         precheck.run(rd, shown, wanted, cache, needed=needed, cancelled=progress.cancelled,
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
+        if not own:
+            ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
+            progress.step("cache", ui.string(30555) % service.label(), "done", ui.string(30557) % ready)
+            progress.set_found(ready, len(shown))
     finally:
         progress.close()
 
@@ -185,7 +195,7 @@ def _report(outcomes):
 
 
 def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
-                note=None, row_note=None, language_tabs=None):
+                note=None, row_note=None, language_tabs=None, progress=None):
     """The source list (DEC-004, DEC-021..025, DEC-053) until the owner plays one or leaves.
     play_fn(rd, picked) -> play.PLAYED | play.BACK | play.STOP. `note` is added to the heading
     (e.g. how many other-language releases were hidden). language_tabs: {language: candidates}
@@ -210,6 +220,9 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
             candidates = language_tabs[lang]
             lang_counts = {t: len(build(found).shown) for t, found in language_tabs.items()}
         result = build(candidates)
+        if progress is not None and (not result.shown or rd is None):
+            progress.close()  # nothing to check in it: the finding-sources window goes before any message
+            progress = None
         if dub_only and not result.shown and result.hidden_non_dub:
             if ui.confirm(heading_base, ui.string(30149)):
                 dub_only = False
@@ -232,7 +245,8 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
         if result.hidden_by_filters > result.hidden_cam:
             heading += " · " + ui.string(30152) % (result.hidden_by_filters - result.hidden_cam)
         if rd is not None:
-            _precheck(rd, result.shown, wanted, cache, needed, heading_base)  # DEC-053
+            _precheck(rd, result.shown, wanted, cache, needed, heading_base, progress)  # DEC-053
+            progress = None  # the finding-sources window closes after its first cache check
             playable, unchecked, blocked = _arrange(result.shown, cache, ready_first=sort == ranking.BEST)
             listed = playable + (blocked if show_blocked else [])
         else:

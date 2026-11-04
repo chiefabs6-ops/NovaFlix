@@ -70,8 +70,10 @@ def from_rdcloud(wanted, client):
     return OK, out
 
 
-def discover(wanted, settings, rd_client=None, cancelled=lambda: False):
-    """({provider: outcome}, [Candidate]). Waits at most TOTAL_TIMEOUT seconds."""
+def discover(wanted, settings, rd_client=None, cancelled=lambda: False, on_done=None, stop=lambda: False):
+    """({provider: outcome}, [Candidate]). Waits at most TOTAL_TIMEOUT seconds.
+    on_done(provider, outcome, count) is called on this thread as each provider answers; stop() ends the wait
+    early keeping what was found (providers still searching count as failed), like cancelled()."""
     jobs = {"rdcloud": lambda: from_rdcloud(wanted, rd_client)}
     if settings.torrentio_enabled:
         jobs["torrentio"] = lambda: from_torrentio(wanted, settings)
@@ -87,13 +89,21 @@ def discover(wanted, settings, rd_client=None, cancelled=lambda: False):
             log.warning(f"source provider {name} failed: {type(exc).__name__}: {exc}")
             results[name] = (FAILED, [])
 
-    threads = [threading.Thread(target=run, args=item, daemon=True) for item in jobs.items()]
-    for t in threads:
+    threads = {name: threading.Thread(target=run, args=(name, job), daemon=True) for name, job in jobs.items()}
+    for t in threads.values():
         t.start()
     deadline = time.monotonic() + TOTAL_TIMEOUT
-    for t in threads:
-        while t.is_alive() and time.monotonic() < deadline and not cancelled():
-            t.join(0.2)
+    waiting = dict(threads)
+    while waiting:
+        for name, t in list(waiting.items()):
+            if not t.is_alive():
+                del waiting[name]
+                if on_done:
+                    outcome, found = results.get(name, (FAILED, []))
+                    on_done(name, EMPTY if outcome == OK and not found else outcome, len(found))
+        if not waiting or time.monotonic() >= deadline or cancelled() or stop():
+            break
+        next(iter(waiting.values())).join(0.2)
 
     outcomes, candidates = {}, []
     for name in jobs:

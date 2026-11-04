@@ -140,6 +140,16 @@ class _KodiProgress:
     def cancelled(self):
         return self._dialog.iscanceled()
 
+    def found_early(self):
+        return False
+
+    def step(self, key, name, state, result):
+        """The Kodi dialog shows the step being worked on as its message."""
+        self._dialog.update(0, f"{name} · {result}")
+
+    def set_found(self, ready, found):
+        pass
+
     def update(self, percent, message, stats=None):
         if stats:
             message = " · ".join([message] + [stats[k] for k in ("speed", "seeders", "left") if stats.get(k)])

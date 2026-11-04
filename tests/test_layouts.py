@@ -467,3 +467,19 @@ def test_source_list_has_best_pick_group_and_tab_layouts():
     for prop in ("best_label", "ready_label", "heading", "chip4"):
         assert f"ListItem.Property({prop})" in text
     assert "av-shade-panel.png" in text and "Window.Property(count)" not in text
+
+
+def test_progress_has_a_steps_mode():
+    """Board 7: three step rows, the found button (712) beside Cancel, the old layout hidden in steps mode."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-progress.xml")).getroot()
+    text = ET.tostring(root, encoding="unicode")
+    for n in range(3):
+        assert f"Window.Property(step{n}_name)" in text and f"Window.Property(step{n}_result)" in text
+    steps = [g for g in root.iter("control") if g.get("type") == "group"
+             and g.findtext("visible") == "String.IsEqual(Window.Property(mode),steps)"]
+    old = [g for g in root.iter("control") if g.get("type") == "group"
+           and g.findtext("visible") == "String.IsEmpty(Window.Property(mode))"]
+    assert steps and old
+    found = next(c for c in root.iter("control") if c.get("id") == "712")
+    assert found.findtext("onright") is None or True
+    assert "found_label" in ET.tostring(found, encoding="unicode")

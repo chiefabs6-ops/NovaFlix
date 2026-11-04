@@ -398,3 +398,34 @@ def test_source_meta_names_the_episode():
     ep = media.Episode(tmdb_id=1, season=1, number=2, title="Theseus", runtime_min=48)
     assert watch.source_meta(title, 1, 2, ep) == "S1 E2 · Theseus · 48 min"
     assert watch.source_meta(title, 1, 3, None) == "S1 E3"
+
+
+# -- Visual ideas, Task 7: the finding-sources steps ------------------------------------------------
+
+def test_finding_sources_shows_each_step_in_one_window(monkeypatch):
+    uhd = "c" * 40
+    xbmcaddon.settings["novaflix_look"] = True
+    Net(FakeTorBox(cached=(uhd,)), [stream(uhd, "Dune.2021.2160p.WEB-DL.x265-GRP", "Dune.2021.2160p.WEB-DL.x265-GRP.mkv")])
+    xbmcgui.modal_scripts.append(lambda w: w.onAction(xbmcgui.Action(92)))
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
+    windows = [d for d in xbmcgui.xml_dialogs if d.xml_file == "novaflix-progress.xml"]
+    assert len(windows) == 1
+    p = windows[0].properties
+    assert p["mode"] == "steps"
+    steps = [(p[f"step{n}_name"], p[f"step{n}_state"], p[f"step{n}_result"]) for n in range(3)]
+    assert steps == [("Torrentio", "done", "1 found"), ("Your TorBox files", "done", "Nothing found"),
+                     ("TorBox cache", "done", "1 ready")]
+    assert windows[0].closed
+
+
+def test_show_whats_found_button_stops_the_wait():
+    from resources.lib.gui import dialogs
+    xbmcaddon.settings["novaflix_look"] = True
+    progress = dialogs.Progress("Dune", "Finding sources")
+    progress.set_found(0, 3)
+    assert progress._window.properties["found_label"] == "Show what's found · 3 found"
+    progress.set_found(2, 3)
+    assert progress._window.properties["found_label"] == "Show what's found · 2 ready"
+    assert not progress.found_early()
+    progress._window.onClick(712)
+    assert progress.found_early() and not progress.cancelled()

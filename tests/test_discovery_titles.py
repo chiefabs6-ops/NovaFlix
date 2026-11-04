@@ -40,3 +40,30 @@ def test_account_torrents_found_by_title():
     torrents = [{"id": "1", "status": "downloaded", "filename": "Breaking.Bad.S02.1080p.BluRay.x265-RARBG"},
                 {"id": "2", "status": "downloaded", "filename": "Better.Call.Saul.S01.1080p"}]
     assert [t["id"] for t in rdcloud.matching_torrents(torrents, breaking_bad())] == ["1"]
+
+
+# -- Visual ideas, Task 7: each provider reported as it answers; stop early keeps what was found -----
+
+def test_discover_reports_each_provider(monkeypatch):
+    from resources.lib.models import Candidate
+    monkeypatch.setattr(discovery, "from_torrentio", lambda w, s: ("ok", [Candidate("torrentio", "A"),
+                                                                          Candidate("torrentio", "B")]))
+    monkeypatch.setattr(discovery, "from_rdcloud", lambda w, c: ("skipped", []))
+    done = []
+    outcomes, found = discovery.discover(discovery.for_title(breaking_bad(), 2, 3), discovery.Settings(),
+                                         on_done=lambda name, outcome, n: done.append((name, outcome, n)))
+    assert sorted(done) == [("rdcloud", "skipped", 0), ("torrentio", "ok", 2)] and len(found) == 2
+
+
+def test_discover_stop_keeps_results(monkeypatch):
+    import threading
+    from resources.lib.models import Candidate
+    release = threading.Event()
+    monkeypatch.setattr(discovery, "from_torrentio", lambda w, s: ("ok", [Candidate("torrentio", "A")]))
+    monkeypatch.setattr(discovery, "from_rdcloud", lambda w, c: (release.wait(5), ("ok", []))[1])
+    done = []
+    outcomes, found = discovery.discover(discovery.for_title(breaking_bad(), 2, 3), discovery.Settings(),
+                                         on_done=lambda name, outcome, n: done.append(name),
+                                         stop=lambda: "torrentio" in done)
+    release.set()
+    assert [c.release_name for c in found] == ["A"] and outcomes == {"rdcloud": "failed", "torrentio": "ok"}

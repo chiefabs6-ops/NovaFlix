@@ -1220,8 +1220,34 @@ def progress():
         stats.append(group(0, 0, width, 64, lines(
             lbl(0, 0, width, 24, "font10", INK3, _addon(string_id), aligny="top"),
             lbl(0, 26, width, 38, "font12", INK2, f"$INFO[{info}]", aligny="top")), visible=f"!String.IsEmpty({info})"))
+    steps_on = "String.IsEqual(Window.Property(mode),steps)"
+    rows = []
+    for n in range(3):
+        top = 404 + n * 68
+        name = f"Window.Property(step{n}_name)"
+        done = f"String.IsEqual(Window.Property(step{n}_state),done)"
+        ok = f"String.IsEqual(Window.Property(step{n}_tone),ok)"
+        rows.append(group(0, 0, 1920, 1080, lines(
+            img(608, top + 17, 30, 30, "av-icon-check_circle.png", OK, visible=done),
+            img(608, top + 17, 30, 30, "av-spinner.png", CYAN, visible=neg(done), extra=SPIN),
+            lbl(656, top, 420, 64, "font13", INK, f"$INFO[{name}]"),
+            lbl(1012, top, 300, 64, "font12", OK, f"[B]$INFO[Window.Property(step{n}_result)][/B]", align="right",
+                visible=ok),
+            lbl(1012, top, 300, 64, "font12", INK2, f"[B]$INFO[Window.Property(step{n}_result)][/B]", align="right",
+                visible=neg(ok)),
+            img(608, top + 64, 704, 1, "av-white.png", S3),
+        ), visible=f"!String.IsEmpty({name})"))
+    steps = group(0, 0, 1920, 1080, lines(
+        img(0, 0, 1920, 1080, "av-white.png", "C705070A"),
+        img(560, 250, 800, 520, "av-r22.png", S1, border=22),
+        lbl(608, 290, 700, 40, "font12", CYAN_HI, "[B]$INFO[Window.Property(steps_title)][/B]"),
+        lbl(608, 330, 704, 56, "font36_title", INK, "$INFO[Window.Property(heading)]"),
+        *rows,
+    ), visible=steps_on)
     return lines(
-        _dialog_panel(270, 540),
+        steps,
+        group(0, 0, 1920, 1080, _dialog_panel(270, 540), visible="String.IsEmpty(Window.Property(mode))"),
+        group(0, 0, 1920, 1080, lines(
         img(582, 318, 220, 124, "$INFO[Window.Property(art)]", visible=art,
             extra="<aspectratio>scale</aspectratio>").replace("<texture>", '<texture diffuse="av-mask-wide10.png" background="true">'),
         group(0, 0, 1920, 1080, lines(
@@ -1232,17 +1258,24 @@ def progress():
             lbl(582, 394, 760, 40, "font12", INK2, "$INFO[Window.Property(message)]")), visible=neg(art)),
         lbl(582, 470, 400, 80, "font52_title", INK, "$INFO[Window.Property(percent)]"),
         lbl(940, 486, 402, 50, "font12", INK3, "$INFO[Window.Property(stat_left)]", align="right"),
-        '<control type="progress" id="710"><left>582</left><top>560</top><width>760</width><height>8</height>'
-        f'<texturebg border="3" colordiffuse="{S3}">av-bar.png</texturebg>'
-        f'<midtexture border="3" colordiffuse="{CYAN}">av-bar.png</midtexture></control>',
         '<control type="grouplist"><left>582</left><top>590</top><width>760</width><height>64</height>'
         '<orientation>horizontal</orientation><itemgap>34</itemgap><usecontrolwidth>true</usecontrolwidth>',
         "\n".join(stats), "</control>",
-        '<control type="grouplist"><left>576</left><top>690</top><width>400</width><height>78</height>'
-        '<orientation>horizontal</orientation>',
+        lbl(0, 1000, 1920, 40, "font12", INK3, _addon(30526), align="center"),
+        ), visible="String.IsEmpty(Window.Property(mode))"),
+        # one bar and one row of buttons for both looks: in steps mode they sit lower in the smaller panel
+        '<control type="progress" id="710"><left>582</left><top>560</top><width>734</width><height>8</height>'
+        f'<texturebg border="3" colordiffuse="{S3}">av-bar.png</texturebg>'
+        f'<midtexture border="3" colordiffuse="{CYAN}">av-bar.png</midtexture>'
+        f'<animation effect="slide" start="0,0" end="26,64" time="0" condition="{steps_on}">Conditional</animation>'
+        '</control>',
+        '<control type="grouplist"><left>576</left><top>690</top><width>760</width><height>78</height>'
+        '<orientation>horizontal</orientation><itemgap>8</itemgap>'
+        f'<animation effect="slide" start="0,0" end="26,-6" time="0" condition="{steps_on}">Conditional</animation>',
+        row_button(712, 560, "$INFO[Window.Property(found_label)]", True, auto=True,
+                   visible=f"{steps_on} + !String.IsEmpty(Window.Property(found_label))"),
         row_button(711, 300, "$INFO[Window.Property(cancel)]", False, auto=True),
         "</control>",
-        lbl(0, 1000, 1920, 40, "font12", INK3, _addon(30526), align="center"),
     )
 
 

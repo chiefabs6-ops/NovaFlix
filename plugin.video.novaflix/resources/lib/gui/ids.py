@@ -39,6 +39,7 @@ CONFIRM_YES = 700
 CONFIRM_NO = 701
 PROGRESS_BAR = 710
 PROGRESS_CANCEL = 711
+PROGRESS_FOUND = 712     # finding sources: "Show what's found"
 MENU_LIST = 720
 PROMPT_BUTTON = 9000
 
@@ -54,7 +55,7 @@ WINDOW_IDS = {
     "novaflix-prompt.xml": [PROMPT_BUTTON],
     "novaflix-login.xml": [9000],
     "novaflix-confirm.xml": [CONFIRM_YES, CONFIRM_NO],
-    "novaflix-progress.xml": [PROGRESS_BAR, PROGRESS_CANCEL],
+    "novaflix-progress.xml": [PROGRESS_BAR, PROGRESS_CANCEL, PROGRESS_FOUND],
     "novaflix-sources.xml": [SOURCES_LIST],
     "novaflix-menu.xml": [MENU_LIST],
     "novaflix-show.xml": [SHOW_PLAY, SHOW_FAVOURITE, SHOW_RELATED, SHOW_SEASON, SHOW_EPISODES, SHOW_PLOT],

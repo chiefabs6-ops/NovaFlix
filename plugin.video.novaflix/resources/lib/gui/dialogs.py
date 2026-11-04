@@ -170,6 +170,7 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.cancelled = False
+        self.found_early = False
 
     def onInit(self):
         self.setFocusId(ids.PROGRESS_CANCEL)
@@ -177,6 +178,8 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
     def onClick(self, control_id):
         if control_id == ids.PROGRESS_CANCEL:
             self.cancelled = True
+        elif control_id == ids.PROGRESS_FOUND:
+            self.found_early = True
 
     def onAction(self, action):
         if action.getId() in ids.ACTION_BACK:
@@ -195,6 +198,10 @@ class Progress:
         self._window.setProperty("art", ui.get_window_property("novaflix.source_art"))
         self._window.setProperty("title", ui.get_window_property("novaflix.source_title"))
         self._window.setProperty("percent", "")
+        self._window.setProperty("mode", "")
+        self._window.setProperty("found_label", "")
+        self._window.setProperty("steps_title", ui.string(30561))
+        self._steps = []
         for key in STAT_KEYS:
             self._window.setProperty(f"stat_{key}", "")
         self._window.show()
@@ -202,6 +209,37 @@ class Progress:
 
     def cancelled(self):
         return self._window.cancelled
+
+    def found_early(self):
+        """True once "Show what's found" was pressed: stop waiting, keep what was found."""
+        return self._window.found_early
+
+    def step(self, key, name, state, result):
+        """Board 7: one row of the finding-sources list ("busy" or "done"); rows keep the order they came in."""
+        w = self._window
+        if key not in self._steps:
+            self._steps.append(key)
+        n = self._steps.index(key)
+        w.setProperty("mode", "steps")
+        w.setProperty(f"step{n}_name", name)
+        w.setProperty(f"step{n}_state", state)
+        w.setProperty(f"step{n}_result", result)
+        w.setProperty(f"step{n}_tone", "ok" if key == "cache" and state == "done" else "")
+        done = sum(1 for i in range(len(self._steps)) if w.getProperty(f"step{i}_state") == "done")
+        w.getControl(ids.PROGRESS_BAR).setPercent(int(100 * done / max(len(self._steps), 1)))
+
+    def set_found(self, ready, found):
+        """The "Show what's found" button: how many are ready (when known), else how many were found."""
+        if ready:
+            label = ui.string(30552) % ready
+        elif found:
+            label = ui.string(30553) % found
+        else:
+            label = ""
+        first = label and not self._window.getProperty("found_label")
+        self._window.setProperty("found_label", label)
+        if first:
+            self._window.setFocusId(ids.PROGRESS_FOUND)  # the quick way on is the one to press
 
     def update(self, percent, message, stats=None):
         """stats: optional strings speed, seeders, size, left (a missing one hides)."""

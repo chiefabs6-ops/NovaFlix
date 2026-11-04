@@ -34,9 +34,11 @@ def _heading(title, season, episode):
     return title.title if title.is_movie else f"{title.title} — {ui.string(30404) % (season, episode)}"
 
 
-def discover_and_save(wanted, title, season, episode, found_settings, cache, cancelled):
+def discover_and_save(wanted, title, season, episode, found_settings, cache, cancelled, on_done=None,
+                      stop=lambda: False):
     """Search the providers and save the result where the source list and availability read it."""
-    outcomes, candidates = discovery.discover(wanted, found_settings, service.client(), cancelled=cancelled)
+    outcomes, candidates = discovery.discover(wanted, found_settings, service.client(), cancelled=cancelled,
+                                              on_done=on_done, stop=stop)
     # Don't cache an all-failed result: next open should try again.
     if any(v in ("ok", "empty") for v in outcomes.values()):
         cache.set(_cache_key(title, season, episode),
@@ -44,18 +46,40 @@ def discover_and_save(wanted, title, season, episode, found_settings, cache, can
     return outcomes, candidates
 
 
+def step_result(outcome, count):
+    """Board 7: what a provider's row says once it answered."""
+    if outcome == "ok":
+        return ui.string(30556) % count
+    return ui.string({"empty": 30562, "skipped": 30559}.get(outcome, 30560))
+
+
 def _find(wanted, title, season, episode, found_settings, refresh):
+    """(candidates, outcomes, progress). The progress window stays open (None when the sources were saved) so
+    the source list's TorBox cache check carries on in it (board 7); the caller closes it."""
     cache = Cache(paths.profile_dir())
     cached = None if refresh else cache.get(_cache_key(title, season, episode))
     if cached is not None:
-        return [Candidate.from_dict(c) for c in cached["candidates"]], cached["outcomes"]
-    progress = ui.Progress(title.title, ui.string(30146))
+        return [Candidate.from_dict(c) for c in cached["candidates"]], cached["outcomes"], None
+    progress = ui.Progress(_heading(title, season, episode).replace(" — ", " · "), ui.string(30146))
+    names = {"torrentio": "Torrentio", "rdcloud": ui.string(30554) % service.label()}
+    for key in (["torrentio"] if found_settings.torrentio_enabled else []) + ["rdcloud"]:
+        progress.step(key, names[key], "busy", ui.string(30558))
+    found = [0]
+
+    def on_done(name, outcome, count):
+        found[0] += count
+        progress.step(name, names.get(name, name), "done", step_result(outcome, count))
+        progress.set_found(0, found[0])
     try:
         outcomes, candidates = discover_and_save(wanted, title, season, episode, found_settings, cache,
-                                                 progress.cancelled)
-    finally:
+                                                 progress.cancelled, on_done, progress.found_early)
+    except BaseException:
         progress.close()
-    return candidates, outcomes
+        raise
+    if progress.cancelled():
+        progress.close()
+        progress = None
+    return candidates, outcomes, progress
 
 
 def presearch(title, season, episode, cancelled=lambda: False):
@@ -105,7 +129,8 @@ def _choose(request):
     episode_name = None if title.is_movie else _episode_name(library, title, season, episode)
     wanted = discovery.for_title(title, season, episode, episode_name)
     filters, found_settings = sources._settings()
-    candidates, outcomes = _find(wanted, title, season, episode, found_settings, params.get("refresh") == "1")
+    candidates, outcomes, progress = _find(wanted, title, season, episode, found_settings,
+                                           params.get("refresh") == "1")
     sources._report(outcomes)
     tabs, hidden = language.tabs(candidates, title=wanted.titles)
     kept = tabs[language.ENGLISH]
@@ -131,8 +156,10 @@ def _choose(request):
         return sources.pick_source(
             request, service.client(), wanted, kept, filters, False, last_group, last_resolution, heading_base,
             lambda rd, picked: _play(request, rd, library, title, season, episode, wanted, picked, heading_base), note,
-            row_note, tabs)
+            row_note, tabs, progress=progress)
     finally:
+        if progress is not None:
+            progress.close()
         ui.clear_window_property("novaflix.source_title")
         for key in ("art", "meta", "count", "sub"):
             ui.clear_window_property(f"novaflix.source_{key}")

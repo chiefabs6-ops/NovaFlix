@@ -1081,3 +1081,47 @@ msgstr ""
 msgctxt "#30551"
 msgid "Best pick"
 msgstr ""
+
+msgctxt "#30552"
+msgid "Show what's found · %d ready"
+msgstr ""
+
+msgctxt "#30553"
+msgid "Show what's found · %d found"
+msgstr ""
+
+msgctxt "#30554"
+msgid "Your %s files"
+msgstr ""
+
+msgctxt "#30555"
+msgid "%s cache"
+msgstr ""
+
+msgctxt "#30556"
+msgid "%d found"
+msgstr ""
+
+msgctxt "#30557"
+msgid "%d ready"
+msgstr ""
+
+msgctxt "#30558"
+msgid "Searching…"
+msgstr ""
+
+msgctxt "#30559"
+msgid "Not connected"
+msgstr ""
+
+msgctxt "#30560"
+msgid "No answer"
+msgstr ""
+
+msgctxt "#30561"
+msgid "Finding sources"
+msgstr ""
+
+msgctxt "#30562"
+msgid "Nothing found"
+msgstr ""
