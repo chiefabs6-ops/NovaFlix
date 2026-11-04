@@ -712,7 +712,7 @@ def search_view():
         img(0, 0, 1920, 1080, SEARCH_ART, extra="<aspectratio>scale</aspectratio>"),
         img(0, 0, 1920, 1080, "av-shade-search.png"),
         # the bar
-        _bar_button(450, X - 6, 992, "bar", _nav(left=100, right=451, down=down_from_bar)),
+        _bar_button(450, X - 6, 992, "searchbar", _nav(left=100, right=451, down=down_from_bar)),
         img(X + 22, 84, 32, 32, "av-icon-search.png", INK2),
         lbl(X + 72, 64, 700, 72, "font13", INK, "$INFO[Window.Property(search_query)]", visible=has_query),
         lbl(X + 72, 64, 700, 72, "font13", INK3, "$INFO[Window.Property(search_placeholder)]",
