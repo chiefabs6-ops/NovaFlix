@@ -377,3 +377,25 @@ def test_early_up_next_has_no_countdown_and_never_plays_by_itself(mon):
     play_to(mon, LENGTH - 470, 30)
     mon.tick(31)
     assert xbmc.Player.stops == 0 and NEXT_URL not in xbmc.builtins_executed
+
+
+# -- Back out of the video stops it (owner, 2026-11-04) -----------------------------------------------
+
+FULLSCREEN = "Window.IsVisible(fullscreenvideo)"
+
+
+def test_leaving_the_video_with_back_stops_it(mon):
+    start(mon)
+    xbmc.cond_visibility[FULLSCREEN] = True
+    play_to(mon, 600, 0)
+    assert xbmc.Player.stops == 0
+    xbmc.cond_visibility[FULLSCREEN] = False  # Back: Kodi shows the menus, the video would go on behind them
+    play_to(mon, 601, 1)
+    assert xbmc.Player.stops == 1
+
+
+def test_no_stop_before_the_video_was_ever_full_screen(mon):
+    start(mon)
+    play_to(mon, 5, 0)  # still opening: not full screen yet
+    play_to(mon, 6, 1)
+    assert xbmc.Player.stops == 0

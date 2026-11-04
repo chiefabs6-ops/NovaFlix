@@ -247,6 +247,8 @@ def main():
     save(spinner, "av-spinner.png")
     dot = smooth((16, 16), lambda d, k: d.ellipse((0, 0, 16 * k - 1, 16 * k - 1), fill=WHITE + (255,)))
     save(dot, "av-dot.png")
+    circle = smooth((92, 92), lambda d, k: d.ellipse((0, 0, 92 * k - 1, 92 * k - 1), fill=WHITE + (255,)))
+    save(circle, "av-circle92.png")  # the source list's play circle, at its own size
     # Up next countdown (board 4): a grey track and a cyan arc filled i/20 clockwise from 12 o'clock
     for i in range(21):
         def ring(d, k, i=i):

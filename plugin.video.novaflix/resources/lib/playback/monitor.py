@@ -29,6 +29,7 @@ OPEN_SHOW_PROPERTY = "novaflix.open_show"  # End episode: "tv:1396" / "movie:438
 GUI_PROPERTY = "novaflix.gui"              # set while the NovaFlix window is open (gui/app.py)
 SKIP_SHOW_S = 10
 UPNEXT_SHOW_S = 20
+FULLSCREEN = "Window.IsVisible(fullscreenvideo)"
 AUTOPLAY_WINDOW_S = 180  # Up next counts down and plays by itself only this close to the end (credits, last 90 s)
 STOP_WAIT_S = 10       # longest wait for Kodi's player to close before a transition gives up
 AUDIO_LANGUAGES = ["eng", None]            # settings: English, Kodi default
@@ -219,6 +220,15 @@ class PlaybackMonitor(xbmc.Player):
                 return
             position = self.getTime()
         except RuntimeError:
+            return
+        # Back out of the video stops it (owner, 2026-11-04): Kodi would keep it playing behind the menus.
+        # Only once it has been full screen, so the moments while it opens never stop it.
+        if xbmc.getCondVisibility(FULLSCREEN):
+            session.seen_fullscreen = True
+        elif getattr(session, "seen_fullscreen", False):
+            log.info("video left with Back: stopping it")
+            session.seen_fullscreen = False
+            self.stop()
             return
         chapter = _chapter()
         if chapter:

@@ -466,12 +466,11 @@ def test_search_screen_controls_and_paths():
 
 
 def test_source_list_has_tabs_best_pick_and_rows_stacked():
-    """Board 3: language and quality chips (602/603), the best pick (601, 196 high) and the rows (600, 92 each),
-    stacked in a grouplist so a missing part leaves no gap; every part reachable with Up / Down."""
+    """Board 3: language and quality chips (602/603), the best pick (601, 196 high) and the rows (600, 92 each);
+    a missing part moves the rest up; every part reachable with Up / Down."""
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-sources.xml")).getroot()
-    stack = next(c for c in root.iter("control") if c.get("id") == "610")
-    assert stack.get("type") == "grouplist" and int(stack.findtext("top")) <= 64
-    by_id = {c.get("id"): c for c in stack.iter("control") if c.get("id")}
+    by_id = {c.get("id"): c for c in root.iter("control") if c.get("id")}
+    assert int(by_id["602"].findtext("top")) == 0  # inside its row group at y 52
     assert by_id["601"].find("itemlayout").get("height") == "196"
     assert by_id["600"].find("itemlayout").get("height") == "92"
     assert {e.text for e in by_id["600"].findall("onup")} == {"601", "602", "603"}
@@ -518,3 +517,22 @@ def test_item_layout_conditions_never_read_the_item(name):
     for tag in ("itemlayout", "focusedlayout"):
         for layout in root.iter(tag):
             assert "ListItem." not in (layout.get("condition") or ""), f"{name}: {layout.get('condition')}"
+
+
+def test_source_parts_are_not_in_a_grouplist_and_every_part_is_reachable():
+    """Owner, 2026-11-04: Up from the best pick never reached the tabs (a grouplist skips a group holding a
+    list). Each part has its own place and explicit Up / Down."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-sources.xml")).getroot()
+    assert not [c for c in root.iter("control") if c.get("type") == "grouplist"]
+    by_id = {c.get("id"): c for c in root.iter("control") if c.get("id")}
+    assert {e.text for e in by_id["601"].findall("onup")} == {"602", "603"}
+    assert {e.text for e in by_id["603"].findall("onup")} == {"602"}
+    play = [c for c in root.iter("control") if c.get("type") == "image" and (c.findtext("texture") or "") == "av-circle92.png"]
+    assert play and all(c.findtext("width") == "92" for c in play)  # drawn at its own size, not a stretched dot
+
+
+def test_title_page_episodes_sit_close_under_the_buttons():
+    """Owner, 2026-11-04: with the availability line gone, "Season 1" left a big gap under the buttons."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
+    by_id = {c.get("id"): c for c in root.iter("control") if c.get("id")}
+    assert int(by_id["503"].findtext("top")) <= 652 and int(by_id["510"].findtext("top")) <= 730

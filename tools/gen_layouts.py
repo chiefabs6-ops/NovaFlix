@@ -898,7 +898,7 @@ def season_tab(focused):
 
 def season_tabs():
     return lines(
-        f'<control type="list" id="503"><left>{X - 16}</left><top>704</top><width>1720</width><height>72</height>'
+        f'<control type="list" id="503"><left>{X - 16}</left><top>650</top><width>1720</width><height>72</height>'
         '<orientation>horizontal</orientation><onup>500</onup><ondown>510</ondown>'
         '<scrolltime tween="quadratic" easing="out">200</scrolltime>',
         '<itemlayout width="196" height="72">', season_tab(False), "</itemlayout>",
@@ -1004,11 +1004,11 @@ def show():
                        visible="!String.IsEmpty(Window.Property(has_related))"),
             "</control>",
             season_tabs(),
-            lbl(X, 722, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
+            lbl(X, 666, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
                 visible="!" + HAS_SEASONS),
-            lbl(X, 792, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
+            lbl(X, 738, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
             lines(
-                f'<control type="list" id="510"><left>{X - PAD}</left><top>780</top><width>{1920 - X + PAD}</width>'
+                f'<control type="list" id="510"><left>{X - PAD}</left><top>726</top><width>{1920 - X + PAD}</width>'
                 '<height>250</height><orientation>horizontal</orientation>'
                 + _nav(up=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 500)]) +
                 '<scrolltime tween="quadratic" easing="out">200</scrolltime>',
@@ -1048,9 +1048,15 @@ def _chip(control_id, width, focused):
     return group(5, 9, width, 44, "\n".join(parts))
 
 
+def _gone(shown, height):
+    """A fixed slide up by `height` while the part above (shown when `shown`) is missing."""
+    return (f'<animation effect="slide" start="0,0" end="0,-{height}" time="0" condition="{neg(shown)}">'
+            "Conditional</animation>")
+
+
 def _tab_row(control_id, title_prop, chip_w, visible, nav):
     """A tab row: its grey title, then the chips (a list of its own, so Left / Right move between them)."""
-    return group(0, 0, ROW_W + 14, 62, lines(
+    return group(914, 0, ROW_W + 14, 62, lines(
         lbl(6, 0, 150, 62, "font12", INK3, f"$INFO[Window.Property({title_prop})]"),
         f'<control type="list" id="{control_id}"><left>150</left><top>0</top><width>{ROW_W + 14 - 150}</width>'
         f'<height>62</height><orientation>horizontal</orientation>{nav}',
@@ -1089,7 +1095,7 @@ def _best_row(focused):
     if focused:
         body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
     body += [
-        img(28, 42, 92, 92, "av-dot.png", INK),
+        img(28, 42, 92, 92, "av-circle92.png", INK),  # drawn at its own size: a stretched dot was blocky
         img(52, 66, 44, 44, "av-icon-play_arrow.png", GROUND),
         lbl(146, 18, 150, 34, "font10", CYAN_HI, "[B][UPPERCASE]$INFO[ListItem.Property(best_label)][/UPPERCASE][/B]"),
         img(298, 30, 10, 10, "av-dot.png", OK),
@@ -1142,25 +1148,28 @@ def sources():
         f'<control type="textbox"><left>120</left><top>760</top><width>740</width><height>200</height>'
         f'<font>font30_title</font><textcolor>{INK}</textcolor><label>$INFO[Window.Property(heading)]</label>'
         '<visible>String.IsEmpty(Window.Property(title))</visible></control>',
-        f'<control type="grouplist" id="610"><left>914</left><top>52</top><width>{ROW_W + 14}</width>'
-        '<height>1016</height><orientation>vertical</orientation><itemgap>4</itemgap>'
-        '<animation effect="slide" start="300,0" end="0,0" time="250" tween="cubic" easing="out">WindowOpen</animation>',
-        _tab_row(602, "tab_lang_title", 170, HAS_LANG, _nav(down=down_from_lang)),
-        _tab_row(603, "tab_quality_title", 114, HAS_QUALITY,
-                 _nav(up=[(HAS_LANG, 602)], down=down_from_quality)),
-        f'<control type="list" id="601"><width>{ROW_W + 14}</width><height>196</height>'
-        '<orientation>vertical</orientation><onleft>601</onleft><onright>601</onright>'
-        + _nav(up=up_from_best, down=600) +
-        f'<itemlayout width="{ROW_W + 14}" height="196">{_best_row(False)}</itemlayout>'
-        f'<focusedlayout width="{ROW_W + 14}" height="196">{_best_row(True)}</focusedlayout>'
-        f"<visible>{HAS_BEST}</visible></control>",
-        f'<control type="list" id="600"><width>{ROW_W + 14}</width><height>736</height>'
-        '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">160</scrolltime>'
-        '<onleft>600</onleft><onright>600</onright>' + _nav(up=up_from_list) +
-        f'<itemlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(False)) + "</itemlayout>"
-        f'<focusedlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(True)) + "</focusedlayout>"
-        "</control>",
-        "</control>",
+        # each part at its own place (a grouplist skipped the tab rows going up); a missing part above moves the
+        # rest up, one fixed slide per nested group
+        _tab_row(602, "tab_lang_title", 170, HAS_LANG, _nav(down=down_from_lang)).replace(
+            "<top>0</top>", "<top>52</top>", 1),
+        _nested(_tab_row(603, "tab_quality_title", 114, HAS_QUALITY,
+                         _nav(up=[(HAS_LANG, 602)], down=down_from_quality)).replace("<top>0</top>", "<top>118</top>", 1),
+                [_gone(HAS_LANG, 66)]),
+        _nested(f'<control type="list" id="601"><left>914</left><top>184</top><width>{ROW_W + 14}</width>'
+                '<height>196</height><orientation>vertical</orientation><onleft>601</onleft><onright>601</onright>'
+                + _nav(up=up_from_best, down=600) +
+                f'<itemlayout width="{ROW_W + 14}" height="196">{_best_row(False)}</itemlayout>'
+                f'<focusedlayout width="{ROW_W + 14}" height="196">{_best_row(True)}</focusedlayout>'
+                f"<visible>{HAS_BEST}</visible></control>", [_gone(HAS_LANG, 66), _gone(HAS_QUALITY, 66)]),
+        _nested(f'<control type="list" id="600"><left>914</left><top>384</top><width>{ROW_W + 14}</width>'
+                '<height>684</height><orientation>vertical</orientation>'
+                '<scrolltime tween="quadratic" easing="out">160</scrolltime>'
+                '<onleft>600</onleft><onright>600</onright>' + _nav(up=up_from_list) +
+                f'<itemlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(False))
+                + "</itemlayout>"
+                f'<focusedlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(True))
+                + "</focusedlayout></control>",
+                [_gone(HAS_LANG, 66), _gone(HAS_QUALITY, 66), _gone(HAS_BEST, 200)]),
     )
 
 
