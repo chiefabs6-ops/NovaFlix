@@ -70,6 +70,12 @@ class AppWindow(xbmcgui.WindowXML):
             self.app.on_click(control_id)
 
 
+def chip_label(chip):
+    """"Genre  Action": the part in grey, the choice in bold (a choice made) or plain ("Any", the default order)."""
+    value = f"[B]{chip.label2}[/B]" if chip.state == "set" else chip.label2
+    return f"[COLOR FF8F98A4]{chip.label}[/COLOR]  {value}"
+
+
 class GridView:
     def __init__(self, app):
         self.app = app
@@ -92,7 +98,6 @@ class GridView:
         w.setProperty("grid_panel", "tiles" if self.cid == ids.GRID_TILES else "")
         for control_id in ids.GRIDS:
             w.getControl(control_id).reset()
-        w.getControl(ids.GRID_CHIPS).reset()
         w.getControl(ids.GRID_TABS).reset()
         self.chips, self.tabs = [], []
         for prop in ("grid_title", "grid_empty", "grid_empty_hint", "grid_empty_action", "grid_empty_icon", "grid_peek",
@@ -142,7 +147,9 @@ class GridView:
             if not page.cards:
                 self._show_empty(page)
             if self.chips and self.chip_focus:
-                w.setFocusId(ids.GRID_CHIPS)
+                parts = [c.action[3] for c in self.chips]
+                at = parts.index(self.chip_focus) if self.chip_focus in parts else 0
+                w.setFocusId(ids.GRID_CHIP_RESET if parts[at] == "reset" else ids.GRID_CHIP_BUTTONS[at])
                 self.chip_focus = None
             elif self.tabs and self.tab_focus:
                 w.setFocusId(ids.GRID_TABS)
@@ -196,16 +203,13 @@ class GridView:
         w = self.app.window
         self.chips = list(chips)
         w.setProperty("grid_chips", "true" if chips else "")
+        choices = [c for c in self.chips if c.state != "reset"]
+        for n in range(len(ids.GRID_CHIP_BUTTONS)):
+            w.setProperty(f"chip{n}_label", chip_label(choices[n]) if n < len(choices) else "")
+        w.setProperty("grid_reset", "true" if any(c.state == "reset" for c in self.chips) else "")
+        w.setProperty("grid_reset_label", next((c.label for c in self.chips if c.state == "reset"), ""))
         if not chips:
             self.chip_focus = None
-            return
-        control = w.getControl(ids.GRID_CHIPS)
-        control.addItems(items.to_listitems(self.chips))
-        parts = [c.action[3] for c in self.chips]
-        if self.chip_focus in parts:
-            control.selectItem(parts.index(self.chip_focus))
-        elif self.chip_focus == "reset":
-            control.selectItem(0)
 
     def _fill_tabs(self, tabs):
         """Board 8: All / Films / Shows above My List, the open one selected."""
@@ -221,9 +225,12 @@ class GridView:
         position = self.app.window.getControl(ids.GRID_TABS).getSelectedPosition()
         return self.tabs[position] if 0 <= position < len(self.tabs) else None
 
-    def selected_chip(self):
-        position = self.app.window.getControl(ids.GRID_CHIPS).getSelectedPosition()
-        return self.chips[position] if 0 <= position < len(self.chips) else None
+    def chip_for(self, control_id):
+        if control_id == ids.GRID_CHIP_RESET:
+            return next((c for c in self.chips if c.state == "reset"), None)
+        choices = [c for c in self.chips if c.state != "reset"]
+        n = ids.GRID_CHIP_BUTTONS.index(control_id)
+        return choices[n] if n < len(choices) else None
 
     def refresh(self):
         if self.key.partition(":")[0] in ("continue", "mylist"):
@@ -436,8 +443,8 @@ class App:
             tab = self.grid.selected_tab()
             if tab:
                 self.run(tab.action)
-        elif control_id == ids.GRID_CHIPS:
-            chip = self.grid.selected_chip()
+        elif control_id in ids.GRID_CHIP_BUTTONS or control_id == ids.GRID_CHIP_RESET:
+            chip = self.grid.chip_for(control_id)
             if chip:
                 self.run(chip.action)
 

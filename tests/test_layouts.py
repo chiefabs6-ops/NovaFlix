@@ -290,9 +290,9 @@ def test_pills_are_drawn_at_the_height_they_were_made_for(name):
 
 def test_language_chips_have_room_for_long_counts():
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-sources.xml")).getroot()
-    wide = [c for c in root.iter("control") if c.get("type") == "label"
-            and "chip_wide" in (c.findtext("visible") or "") and "!String.IsEmpty(ListItem.Property(chip_wide))" in c.findtext("visible")]
-    assert wide and min(int(c.findtext("width")) for c in wide) >= 160
+    langs = next(c for c in root.iter("control") if c.get("id") == str(ids.SOURCES_LANGUAGES))
+    chip = next(c for c in langs.find("itemlayout").iter("control") if c.get("type") == "label")
+    assert int(chip.findtext("width")) >= 160
 
 
 def test_source_rows_span_the_drawer():
@@ -387,14 +387,15 @@ def test_explore_chips_sit_between_the_title_and_the_grid():
     """Board 5: chips (420) under the grid title; Down to the grid, Up from the grid back to them."""
     root = _app_root()
     chips = next(c for c in root.iter("control") if c.get("id") == "420")
-    assert chips.get("type") == "list" and chips.findtext("orientation") == "horizontal"
+    assert chips.get("type") == "grouplist" and chips.findtext("orientation") == "horizontal"
     assert chips.findtext("ondown") == "400" and chips.findtext("onleft") == "100" and chips.find("onup") is None
     grid = next(c for c in root.iter("control") if c.get("id") == "400")
     assert any(e.text == "420" and "grid_chips" in (e.get("condition") or "") for e in grid.findall("onup"))
-    widths = sorted(int(l.get("width")) for l in chips.findall("itemlayout"))
-    assert widths == [142, 202, 252, 312, 392]
-    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
-    assert "av-pill62-ring.png" in text and "av-pill52-line.png" in text
+    # buttons sized to their words: a list's per-item layout conditions never see the item (all chips drew as Reset)
+    buttons = [c for c in chips.findall("control") if c.get("type") == "button"]
+    assert [b.get("id") for b in buttons] == ["421", "422", "423", "424", "425"]
+    assert all(b.findtext("width") == "auto" for b in buttons)
+    assert "$INFO[Window.Property(chip1_label)]" in ET.tostring(buttons[1], encoding="unicode")
 
 
 def test_peek_is_one_line_of_details():
@@ -428,9 +429,15 @@ def test_home_rows_mode_shows_a_peek_of_the_focused_card():
                  and f"Container({rid}).ListItem.Property(logo)" in ET.tostring(g, encoding="unicode")]
         assert peeks, rid
     assert "D905070A" not in text
-    rows = next(c for c in root.iter("control") if c.get("type") == "grouplist"
-                and any("Control.HasFocus(300)" in (a.get("condition") or "") for a in c.findall("animation")))
-    assert rows is not None
+    # the rows sit at fixed places in a plain group (a grouplist hid the next row and lost its place going up)
+    rows = next(c for c in root.iter("control") if c.get("type") == "group"
+                and any("Control.HasFocus(300) + " in (a.get("condition") or "") for a in c.findall("animation")))
+    ends = {a.get("condition"): a.get("end") for a in rows.findall("animation")}
+    has = "Integer.IsGreater(Container(300).NumItems,0)"
+    assert ends[f"Control.HasFocus(300) + {has}"] == "0,-226" and ends[f"Control.HasFocus(310) + {has}"] == "0,-566"
+    assert ends[f"Control.HasFocus(310) + !{has}"] == "0,-236" and ends[f"!{has}"] == "0,-330"
+    tops = sorted(int(g.findtext("top")) for g in rows.findall("control"))
+    assert tops == [690, 1020, 1440, 1860]
     card = ET.tostring(next(c for c in root.iter("control") if c.get("id") == "300").find("itemlayout"),
                        encoding="unicode")
     assert "ListItem.Property(tag_label)" in card
@@ -454,18 +461,19 @@ def test_search_screen_controls_and_paths():
     assert "String.IsEqual(Window.Property(view),search)" in text
 
 
-def test_source_list_has_best_pick_group_and_tab_layouts():
-    """Board 3: conditional row layouts for the best pick (196), a group's first row (136), tab rows (62)."""
+def test_source_list_has_tabs_best_pick_and_rows_stacked():
+    """Board 3: language and quality chips (602/603), the best pick (601, 196 high) and the rows (600, 92 each),
+    stacked in a grouplist so a missing part leaves no gap; every part reachable with Up / Down."""
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-sources.xml")).getroot()
-    sources = next(c for c in root.iter("control") if c.get("id") == str(ids.SOURCES_LIST))
-    heights = {(l.get("condition") or ""): int(l.get("height")) for l in sources.findall("itemlayout")}
-    assert heights["String.IsEqual(ListItem.Property(layout),best)"] == 196
-    assert heights["String.IsEqual(ListItem.Property(layout),first)"] == 136
-    assert heights["String.IsEqual(ListItem.Property(kind),tabs)"] == 62
-    assert heights[""] == 92
-    assert int(sources.findtext("top")) <= 64
-    text = open(os.path.join(LAYOUTS, "novaflix-sources.xml"), encoding="utf-8").read()
-    for prop in ("best_label", "ready_label", "heading", "chip4"):
+    stack = next(c for c in root.iter("control") if c.get("id") == "610")
+    assert stack.get("type") == "grouplist" and int(stack.findtext("top")) <= 64
+    by_id = {c.get("id"): c for c in stack.iter("control") if c.get("id")}
+    assert by_id["601"].find("itemlayout").get("height") == "196"
+    assert by_id["600"].find("itemlayout").get("height") == "92"
+    assert {e.text for e in by_id["600"].findall("onup")} == {"601", "602", "603"}
+    assert {e.text for e in by_id["602"].findall("ondown")} == {"603", "601", "600"}
+    text = ET.tostring(root, encoding="unicode")
+    for prop in ("best_label", "ready_label", "chip4"):
         assert f"ListItem.Property({prop})" in text
     assert "av-shade-panel.png" in text and "Window.Property(count)" not in text
 
@@ -496,3 +504,13 @@ def test_up_next_play_now_carries_the_countdown():
     assert bar.get("type") == "progress" and int(bar.findtext("height")) == 6
     media = os.path.join(LAYOUTS, "..", "media")
     assert all(os.path.exists(os.path.join(media, f"av-ring-{n:02d}.png")) for n in range(21))
+
+
+@pytest.mark.parametrize("name", XMLS)
+def test_item_layout_conditions_never_read_the_item(name):
+    """Kodi picks an itemlayout by its condition without the item: a ListItem condition is never true there
+    (Explore chips all drew as Reset, source rows ignored their kinds; owner, 2026-11-04)."""
+    root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
+    for tag in ("itemlayout", "focusedlayout"):
+        for layout in root.iter(tag):
+            assert "ListItem." not in (layout.get("condition") or ""), f"{name}: {layout.get('condition')}"

@@ -69,12 +69,13 @@ class Prompt:
         self._window.show()
 
     def set_countdown(self, left, total):
-        """Up next (board 4): seconds left on Play now, its ring frame and the bar under the picture."""
+        """Up next (board 4): seconds left on Play now, its ring frame and the bar filling under the picture."""
         done = round(20 * (total - left) / total) if total else 20
         self._window.setProperty("seconds", str(left))
         self._window.setProperty("ring", f"av-ring-{done:02d}.png")
         try:
-            self._window.getControl(_COUNTDOWN_BAR).setPercent(int(100 * left / total) if total else 0)
+            # the bar under the picture fills as the time runs out (owner, 2026-11-04)
+            self._window.getControl(_COUNTDOWN_BAR).setPercent(int(100 * (total - left) / total) if total else 100)
         except RuntimeError:  # the window is still opening: the next tick sets it
             pass
 

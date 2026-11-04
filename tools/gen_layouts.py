@@ -404,6 +404,23 @@ def _row_title(n, top):
 
 
 HOME_ROW_IDS = (300, 310, 320, 330)
+ROW_TOPS = (690, 1020, 1440, 1860)       # Continue Watching 330 high, poster rows 420
+ROW_TITLE_OFFSETS = (6, 16, 16, 16)
+FOCUSED_ROW_TITLE_Y = 470
+
+
+def _rows_slides():
+    out = [f'<animation effect="slide" start="0,0" end="0,-{ROW_TOPS[1] - ROW_TOPS[0]}" time="0" '
+           f'condition="!{HAS_CONTINUE}">Conditional</animation>']
+    for n, rid in enumerate(HOME_ROW_IDS):
+        title_y = ROW_TOPS[n] + ROW_TITLE_OFFSETS[n]
+        for has, shift in ((HAS_CONTINUE, 0), ("!" + HAS_CONTINUE, ROW_TOPS[1] - ROW_TOPS[0])):
+            if rid == 300 and shift:
+                continue  # no Continue Watching row to focus
+            dy = FOCUSED_ROW_TITLE_Y - (title_y - shift)
+            out.append(f'<animation effect="slide" start="0,0" end="0,{dy}" time="260" tween="quadratic" '
+                       f'easing="out" condition="Control.HasFocus({rid}) + {has}" reversible="true">Conditional</animation>')
+    return "".join(out)
 
 
 def _fade_above(rid):
@@ -473,17 +490,17 @@ def home():
         _hero_dots(),
     )
     rows = lines(
-        group(0, 0, 1920, 330, lines(_row_title(0, 6), card_list(300, X - PAD, 50, 1920 - X + PAD, "wide",
+        group(0, ROW_TOPS[0], 1920, 330, lines(_row_title(0, 6), card_list(300, X - PAD, 50, 1920 - X + PAD, "wide",
                                                                  _nav(left=100, up=HERO_UP, down=310))),
               visible=HAS_CONTINUE, extra=_fade_above(300)),
-        group(0, 0, 1920, 420, lines(_row_title(1, 16), card_list(
+        group(0, ROW_TOPS[1], 1920, 420, lines(_row_title(1, 16), card_list(
             310, X - PAD, 60, 1920 - X + PAD, "poster",
             _nav(left=100, up=[(HAS_CONTINUE, 300), (f"!{HAS_CONTINUE} + {MANY_HEROES}", 204),
                                (f"!{HAS_CONTINUE} + !{MANY_HEROES}", 201)], down=320))), extra=_fade_above(310)),
-        group(0, 0, 1920, 420, lines(_row_title(2, 16), card_list(320, X - PAD, 60, 1920 - X + PAD, "poster",
+        group(0, ROW_TOPS[2], 1920, 420, lines(_row_title(2, 16), card_list(320, X - PAD, 60, 1920 - X + PAD, "poster",
                                                                   _nav(left=100, up=310, down=330))),
               extra=_fade_above(320)),
-        group(0, 0, 1920, 420, lines(_row_title(3, 16), card_list(330, X - PAD, 60, 1920 - X + PAD, "poster",
+        group(0, ROW_TOPS[3], 1920, 420, lines(_row_title(3, 16), card_list(330, X - PAD, 60, 1920 - X + PAD, "poster",
                                                                   _nav(left=100, up=320)))),
     )
     skeleton = lines(*[img(l, t, w, h, "av-r10.png", S2, border=10, extra=PULSE) for l, t, w, h in (
@@ -501,19 +518,13 @@ def home():
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
         '<!-- board 2: with a row focused, its focused card shows above the rows -->',
         *home_peeks(),
-        f'<control type="grouplist"><left>0</left><top>0</top><width>1920</width><height>1080</height>'
-        '<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="quadratic" easing="out">260</scrolltime>'
-        # the focused row's title lands at y 470 under the peek
-        '<animation effect="slide" start="0,0" end="0,-220" time="260" tween="quadratic" easing="out" '
-        'condition="Control.HasFocus(300)" reversible="true">Conditional</animation>'
-        '<animation effect="slide" start="0,0" end="0,-190" time="260" tween="quadratic" easing="out" '
-        'condition="Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)" '
-        'reversible="true">Conditional</animation>',
         group(0, 0, 1920, 690, hero, visible="String.IsEmpty(Window.Property(offline))",
               extra='<animation effect="fade" start="100" end="0" time="200" '
                     f'condition="{rows_focus}" reversible="true">Conditional</animation>'),
-        rows,
-        "</control>",
+        # The rows at fixed places (a grouplist only draws what fits inside it and keeps its own scroll, which
+        # left the next row hidden and the rows out of place on the way back up). Without Continue Watching the
+        # rows move up into its place; with a row focused its title lands at y 470 under the peek.
+        group(0, 0, 1920, 1080, rows, extra=_rows_slides()),
         '<!-- first load: the page\'s own shapes, softly pulsing -->',
         group(0, 0, 1920, 1080, skeleton, visible="String.IsEmpty(Window.Property(hero_title)) + "
                                                   "String.IsEmpty(Window.Property(offline))"),
@@ -584,51 +595,29 @@ def grid_tabs():
         '<itemlayout width="202" height="80">', _grid_tab(False), "</itemlayout>",
         '<focusedlayout width="202" height="80">', _grid_tab(True), "</focusedlayout>",
         f"<visible>{TABS_ON}</visible></control>")
-CHIP_WIDTHS = (("reset", 130), ("s", 190), ("m", 240), ("l", 300), ("xl", 380))
-
-
-def _chip(width, focused, reset):
-    """Board 5: one Explore chip. Grey part name, then the choice in bold, then a chevron; Reset is an outline."""
-    me = "Control.HasFocus(420)" if focused else "false"
-    is_set = "String.IsEqual(ListItem.Property(state),set)"
-    parts = []
-    if focused:
-        parts.append(img(-5, -5, width + 10, 62, "av-pill62-ring.png", CYAN, border=31, visible=me))
-        parts.append(img(0, 0, width, 52, "av-pill52.png", INK, border=26, visible=me))
-    if reset:
-        parts.append(img(0, 0, width, 52, "av-pill52-line.png", INK3, border=26, visible=neg(me)))
-        parts.append(lbl(0, 0, width, 52, "font10", INK2, "[B]$INFO[ListItem.Label][/B]", align="center",
-                         visible=neg(me)))
-        if focused:
-            parts.append(lbl(0, 0, width, 52, "font10", GROUND, "[B]$INFO[ListItem.Label][/B]", align="center",
-                             visible=me))
-        return group(16, 14, width, 52, "\n".join(parts))
-    words = "[COLOR {}]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]"
-    parts += [img(0, 0, width, 52, "av-pill52.png", S3, border=26, visible=f"{neg(me)} + {is_set}"),
-              img(0, 0, width, 52, "av-pill52.png", S2, border=26, visible=f"{neg(me)} + !{is_set}"),
-              lbl(22, 0, width - 68, 52, "font10", INK, words.format(INK3), visible=f"{neg(me)} + {is_set}"),
-              lbl(22, 0, width - 68, 52, "font10", INK2, words.format(INK3), visible=f"{neg(me)} + !{is_set}"),
-              img(width - 42, 16, 20, 20, "av-icon-expand_more.png", INK2, visible=neg(me))]
-    if focused:
-        parts += [lbl(22, 0, width - 68, 52, "font10", GROUND, words.format(S3), visible=me),
-                  img(width - 42, 16, 20, 20, "av-icon-expand_more.png", GROUND, visible=me)]
-    return group(16, 14, width, 52, "\n".join(parts))
+def _chip_button(control_id, label, visible, texture="av-chip.png", fill=S2, text=INK):
+    """An Explore chip: a button sized to its words, 52 px pill (the texture's fill is inset 5 px for the ring)."""
+    return (f'<control type="button" id="{control_id}"><width min="130" max="460">auto</width><height>62</height>'
+            '<font>font10</font><align>center</align><aligny>center</aligny><textoffsetx>26</textoffsetx>'
+            f'<textcolor>{text}</textcolor><focusedcolor>{GROUND}</focusedcolor>'
+            '<texturefocus border="31">av-chip-focus.png</texturefocus>'
+            f'<texturenofocus border="31" colordiffuse="{fill}">{texture}</texturenofocus>'
+            f'<label>{label}</label>'
+            '<animation effect="zoom" start="100" end="105" time="150" center="auto">Focus</animation>'
+            f"{_visible(visible)}</control>")
 
 
 def explore_chips():
-    layouts = []
-    for size, width in CHIP_WIDTHS:
-        cond = ("String.IsEqual(ListItem.Property(state),reset)" if size == "reset"
-                else f"String.IsEqual(ListItem.Property(size),{size})")
-        for tag, focused in (("itemlayout", False), ("focusedlayout", True)):
-            layouts.append(f'<{tag} width="{width + 12}" height="80" condition="{cond}">')
-            layouts.append(_chip(width, focused, size == "reset"))
-            layouts.append(f"</{tag}>")
+    """Board 5: Sort / Genre / Year / Rating chips, each showing its choice, then Reset once one is made."""
+    chips = [_chip_button(421 + n, f"$INFO[Window.Property(chip{n}_label)]",
+                          f"!String.IsEmpty(Window.Property(chip{n}_label))") for n in range(4)]
+    chips.append(_chip_button(425, "[B]$INFO[Window.Property(grid_reset_label)][/B]",
+                              "!String.IsEmpty(Window.Property(grid_reset))", texture="av-chip-line.png", fill=INK3,
+                              text=INK2))
     return lines(
-        f'<control type="list" id="420"><left>{X - 16}</left><top>110</top><width>{1920 - X}</width><height>80</height>',
-        '<orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
-        "<ondown>400</ondown><onleft>100</onleft>",
-        *layouts,
+        f'<control type="grouplist" id="420"><left>{X - 5}</left><top>114</top><width>1640</width><height>62</height>'
+        '<orientation>horizontal</orientation><itemgap>2</itemgap><ondown>400</ondown><onleft>100</onleft>',
+        *chips,
         f"<visible>{CHIPS_ON}</visible></control>")
 
 
@@ -656,7 +645,6 @@ SEARCH_ART = "av-search-backdrop.jpg"  # the concept's Shinjuku street (CC BY-SA
 HAS_RECENT = "!String.IsEmpty(Window.Property(search_has_recent))"
 HAS_FILMS = "Integer.IsGreater(Container(454).NumItems,0)"
 HAS_SHOWS = "Integer.IsGreater(Container(455).NumItems,0)"
-RECENT_WIDTHS = (("s", 150), ("m", 210), ("l", 270), ("xl", 340))
 
 
 def _recent_chip(width, focused):
@@ -701,13 +689,9 @@ def search_view():
     has_query = "!String.IsEmpty(Window.Property(search_query))"
     down_from_bar = [(HAS_RECENT, 453), (f"{neg(HAS_RECENT)} + {HAS_FILMS}", 454),
                      (f"{neg(HAS_RECENT)} + !{HAS_FILMS}", 455)]
-    chips = []
-    for size, width in RECENT_WIDTHS:
-        cond = f"String.IsEqual(ListItem.Property(size),{size})"
-        chips += [f'<itemlayout width="{width + 12}" height="70" condition="{cond}">', _recent_chip(width, False),
-                  "</itemlayout>",
-                  f'<focusedlayout width="{width + 12}" height="70" condition="{cond}">', _recent_chip(width, True),
-                  "</focusedlayout>"]
+    # one width for every recent search (a list's per-item layout conditions never see the item)
+    chips = ['<itemlayout width="272" height="70">', _recent_chip(260, False), "</itemlayout>",
+             '<focusedlayout width="272" height="70">', _recent_chip(260, True), "</focusedlayout>"]
     return lines(
         img(0, 0, 1920, 1080, SEARCH_ART, extra="<aspectratio>scale</aspectratio>"),
         img(0, 0, 1920, 1080, "av-shade-search.png"),
@@ -1032,41 +1016,45 @@ STATUS_COLOURS = (("ready", OK), ("download", WARN), ("blocked", BAD), ("uncheck
 
 
 ROW_W = 912
-TABS = "String.IsEqual(ListItem.Property(kind),tabs)"
 ACTION = "String.IsEqual(ListItem.Property(status),action)"
+HEADING = "String.IsEqual(ListItem.Property(kind),heading)"
+HAS_LANG = "!String.IsEmpty(Window.Property(has_lang))"
+HAS_QUALITY = "!String.IsEmpty(Window.Property(has_quality))"
+HAS_BEST = "!String.IsEmpty(Window.Property(has_best))"
 
 
-def _tab_row(focused):
-    """A tab row (language, quality): a grey title, then one chip per tab with the open one white; on the
-    focused row a cyan ring marks the chip Left / Right is on. Language rows get three wide chips."""
-    body = [lbl(0, 0, 150, 62, "font12", INK3, "$INFO[ListItem.Label]")]
-    for wide, count, chip_w in ((True, 3, 170), (False, 6, 114)):
-        size = "!String.IsEmpty(ListItem.Property(chip_wide))" if wide else "String.IsEmpty(ListItem.Property(chip_wide))"
-        for n in range(count):
-            chip = f"ListItem.Property(chip{n})"
-            shown = f"{size} + !String.IsEmpty({chip})"
-            is_open = f"String.IsEqual(ListItem.Property(chip_open),{n})"
-            left = 150 + n * (chip_w + 8)
-            if focused:
-                body.append(img(left - 5, 4, chip_w + 10, 54, "av-pill54-ring.png", CYAN, border=27,
-                                visible=f"{shown} + String.IsEqual(ListItem.Property(chip_focus),{n})"))
-            body += [img(left, 9, chip_w, 44, "av-pill44.png", INK, border=22, visible=f"{shown} + {is_open}"),
-                     img(left, 9, chip_w, 44, "av-pill44.png", S3 if focused else S2, border=22,
-                         visible=f"{shown} + !{is_open}"),
-                     lbl(left, 9, chip_w, 44, "font10", GROUND, f"[B]$INFO[{chip}][/B]", align="center",
-                         visible=f"{shown} + {is_open}"),
-                     lbl(left, 9, chip_w, 44, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center",
-                         visible=f"{shown} + !{is_open}")]
-    return group(6, 0, ROW_W, 62, "\n".join(body))
-
-
-def _source_body(focused, top):
-    """A source or action row, 84 px: name, details line, the status in its colour on the right."""
-    width, height = ROW_W, 84
-    body = [img(0, 0, width, height, "av-r10.png", S3 if focused else S2, border=10)]
+def _chip(control_id, width, focused):
+    """One tab chip (board 3): the open tab white; the focused one ringed in cyan."""
+    me = f"Control.HasFocus({control_id})" if focused else "false"
+    here = "String.IsEqual(ListItem.Property(open),true)"
+    parts = [img(0, 0, width, 44, "av-pill44.png", INK, border=22, visible=here),
+             img(0, 0, width, 44, "av-pill44.png", S3 if focused else S2, border=22, visible="!" + here),
+             lbl(0, 0, width, 44, "font10", GROUND, "[B]$INFO[ListItem.Label][/B]", align="center", visible=here),
+             lbl(0, 0, width, 44, "font10", INK2, "[B]$INFO[ListItem.Label][/B]", align="center", visible="!" + here)]
     if focused:
-        body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
-    body += [
+        parts.insert(0, img(-5, -5, width + 10, 54, "av-pill54-ring.png", CYAN, border=27, visible=me))
+    return group(5, 9, width, 44, "\n".join(parts))
+
+
+def _tab_row(control_id, title_prop, chip_w, visible, nav):
+    """A tab row: its grey title, then the chips (a list of its own, so Left / Right move between them)."""
+    return group(0, 0, ROW_W + 14, 62, lines(
+        lbl(6, 0, 150, 62, "font12", INK3, f"$INFO[Window.Property({title_prop})]"),
+        f'<control type="list" id="{control_id}"><left>150</left><top>0</top><width>{ROW_W + 14 - 150}</width>'
+        f'<height>62</height><orientation>horizontal</orientation>{nav}',
+        f'<itemlayout width="{chip_w + 8}" height="62">', _chip(control_id, chip_w, False), "</itemlayout>",
+        f'<focusedlayout width="{chip_w + 8}" height="62">', _chip(control_id, chip_w, True), "</focusedlayout>",
+        "</control>"), visible=visible)
+
+
+def _source_body(focused):
+    """A row, 84 px: a source (name, details line, its status in colour on the right), an action (plain words)
+    or a quality group's heading (grey words, no card)."""
+    width, height = ROW_W, 84
+    card = [img(0, 0, width, height, "av-r10.png", S3 if focused else S2, border=10)]
+    if focused:
+        card.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
+    card += [
         lbl(24, 0, width - 48, height, "font12", INK if focused else INK2, "[B]$INFO[ListItem.Label][/B]", visible=ACTION),
         group(0, 0, width, height, lines(
             lbl(24, 8, width - 250, 40, "font12", INK, "$INFO[ListItem.Label]",
@@ -1075,9 +1063,11 @@ def _source_body(focused, top):
     ]
     for state, colour in STATUS_COLOURS:
         here = f"!{ACTION} + String.IsEqual(ListItem.Property(status),{state})"
-        body += [img(width - 200, 37, 10, 10, "av-dot.png", colour, visible=here),
+        card += [img(width - 200, 37, 10, 10, "av-dot.png", colour, visible=here),
                  lbl(width - 182, 0, 170, height, "font10", colour, "[B]$INFO[ListItem.Property(note)][/B]", visible=here)]
-    return group(0, top, width, height, "\n".join(body))
+    return lines(
+        group(0, 0, width, height, "\n".join(card), visible="!" + HEADING),
+        lbl(0, 30, width, 54, "font12", INK3, "[B]$INFO[ListItem.Label][/B]", aligny="bottom", visible=HEADING))
 
 
 def _best_row(focused):
@@ -1112,25 +1102,18 @@ def _best_row(focused):
             body += [img(left, 116, chip_w, 34, "av-r10.png", S2, border=10, visible=shown),
                      lbl(left, 116, chip_w, 34, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center", visible=shown)]
         left += chip_w + 8
-    return group(0, 6, width, height, "\n".join(body))
-
-
-def _source_layouts():
-    """Row layouts by kind: best pick 196, a quality group's first row 136 (heading + row), tabs 62, others 92."""
-    out = []
-    for tag, focused in (("itemlayout", False), ("focusedlayout", True)):
-        out += [f'<{tag} width="{ROW_W + 14}" height="196" condition="String.IsEqual(ListItem.Property(layout),best)">',
-                group(6, 0, ROW_W, 196, _best_row(focused)), f"</{tag}>",
-                f'<{tag} width="{ROW_W + 14}" height="136" condition="String.IsEqual(ListItem.Property(layout),first)">',
-                group(6, 0, ROW_W, 136, lines(
-                    lbl(0, 0, 600, 42, "font12", INK3, "[B]$INFO[ListItem.Property(heading)][/B]"),
-                    _source_body(focused, 46))), f"</{tag}>",
-                f'<{tag} width="{ROW_W + 14}" height="62" condition="{TABS}">', _tab_row(focused), f"</{tag}>",
-                f'<{tag} width="{ROW_W + 14}" height="92">', group(6, 0, ROW_W, 92, _source_body(focused, 4)), f"</{tag}>"]
-    return out
+    return group(6, 6, width, height, "\n".join(body))
 
 
 def sources():
+    """Board 3: tabs, the best pick and the rows stacked from the top of the right side (a grouplist closes the
+    gaps of the parts a list does not have)."""
+    up_from_list = [(HAS_BEST, 601), (f"{neg(HAS_BEST)} + {HAS_QUALITY}", 603),
+                    (f"{neg(HAS_BEST)} + {neg(HAS_QUALITY)} + {HAS_LANG}", 602)]
+    up_from_best = [(HAS_QUALITY, 603), (f"{neg(HAS_QUALITY)} + {HAS_LANG}", 602)]
+    down_from_lang = [(HAS_QUALITY, 603), (f"{neg(HAS_QUALITY)} + {HAS_BEST}", 601),
+                      (f"{neg(HAS_QUALITY)} + {neg(HAS_BEST)}", 600)]
+    down_from_quality = [(HAS_BEST, 601), (neg(HAS_BEST), 600)]
     return lines(
         img(0, 0, 1920, 1080, "av-white.png", GROUND),
         img(0, 0, 1920, 1080, "$INFO[Window.Property(art)]",
@@ -1147,11 +1130,24 @@ def sources():
         f'<control type="textbox"><left>120</left><top>760</top><width>740</width><height>200</height>'
         f'<font>font30_title</font><textcolor>{INK}</textcolor><label>$INFO[Window.Property(heading)]</label>'
         '<visible>String.IsEmpty(Window.Property(title))</visible></control>',
-        f'<control type="list" id="600"><left>914</left><top>52</top><width>{ROW_W + 14}</width><height>1016</height>'
-        '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">160</scrolltime>'
-        '<onleft>600</onleft><onright>600</onright>'
+        f'<control type="grouplist" id="610"><left>914</left><top>52</top><width>{ROW_W + 14}</width>'
+        '<height>1016</height><orientation>vertical</orientation><itemgap>4</itemgap>'
         '<animation effect="slide" start="300,0" end="0,0" time="250" tween="cubic" easing="out">WindowOpen</animation>',
-        *_source_layouts(),
+        _tab_row(602, "tab_lang_title", 170, HAS_LANG, _nav(down=down_from_lang)),
+        _tab_row(603, "tab_quality_title", 114, HAS_QUALITY,
+                 _nav(up=[(HAS_LANG, 602)], down=down_from_quality)),
+        f'<control type="list" id="601"><width>{ROW_W + 14}</width><height>196</height>'
+        '<orientation>vertical</orientation><onleft>601</onleft><onright>601</onright>'
+        + _nav(up=up_from_best, down=600) +
+        f'<itemlayout width="{ROW_W + 14}" height="196">{_best_row(False)}</itemlayout>'
+        f'<focusedlayout width="{ROW_W + 14}" height="196">{_best_row(True)}</focusedlayout>'
+        f"<visible>{HAS_BEST}</visible></control>",
+        f'<control type="list" id="600"><width>{ROW_W + 14}</width><height>736</height>'
+        '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">160</scrolltime>'
+        '<onleft>600</onleft><onright>600</onright>' + _nav(up=up_from_list) +
+        f'<itemlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(False)) + "</itemlayout>"
+        f'<focusedlayout width="{ROW_W + 14}" height="92">' + group(6, 4, ROW_W, 84, _source_body(True)) + "</focusedlayout>"
+        "</control>",
         "</control>",
     )
 

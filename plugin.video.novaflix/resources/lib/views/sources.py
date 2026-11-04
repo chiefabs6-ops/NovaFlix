@@ -139,21 +139,18 @@ def _arrange(shown, cache, ready_first=True):
 
 
 def _precheck(rd, shown, wanted, cache, needed, heading, progress=None):
-    """The TorBox cache check. With `progress` (the finding-sources window, board 7) it is that window's last
-    step and closes it; else it has a window of its own."""
-    own = progress is None
-    if own:
-        progress = ui.Progress(heading, ui.string(30195) % service.label())
-    else:
-        progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
+    """The TorBox cache check, as a step of the finding-sources window (board 7): the window of the search
+    before it, else one of its own. The window closes when the check is done."""
+    if progress is None:  # no search before it (saved sources): a window of its own, in the same step look
+        progress = ui.Progress(heading.replace(" — ", " · "), ui.string(30195) % service.label())
+    progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
     try:
         precheck.run(rd, shown, wanted, cache, needed=needed,
                      cancelled=lambda: progress.cancelled() or progress.found_early(),
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
-        if not own:
-            ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
-            progress.step("cache", ui.string(30555) % service.label(), "done", ui.string(30557) % ready)
-            progress.set_found(ready, len(shown))
+        ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
+        progress.step("cache", ui.string(30555) % service.label(), "done", ui.string(30557) % ready)
+        progress.set_found(ready, len(shown))
     finally:
         progress.close()
 

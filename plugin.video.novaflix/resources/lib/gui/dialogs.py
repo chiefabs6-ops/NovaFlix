@@ -82,31 +82,79 @@ class _ListWindow(_Modal):
             self.close()
 
 
-class _SourcesWindow(_ListWindow):
-    """Tab rows (language, quality) hold one chip per tab: Left / Right move between them, OK opens one."""
-    list_id = ids.SOURCES_LIST
+class _SourcesWindow(_Modal):
+    """Board 3: the language and quality tabs (one chip list each), the best pick, then the other rows with a
+    heading on each quality group. The rows are one list of equal rows: Kodi chooses a list's row layout
+    without looking at the row, so the tabs and the best pick are controls of their own. Returns the index of
+    the row chosen in the rows the caller gave (a tab: its row, with the chip in novaflix.source_chip)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.tabs = []      # [{"title", "chips", "open"}] for the first rows
-        self.cursor = []    # the chip each tab row's cursor is on
+        self.tab_rows = {}     # chip list id -> (row index, [chip labels], open chip)
+        self.best = None       # (row index, ListItem)
+        self.entries = []      # ListItems of the list
+        self.rows_of = []      # list position -> row index, or None for a heading
+        self.focus_row = None
+
+    def onInit(self):
+        for control_id, (_, chips, open_at) in self.tab_rows.items():
+            control = self.getControl(control_id)
+            control.reset()
+            labels = []
+            for n, chip in enumerate(chips):
+                item = xbmcgui.ListItem(label=chip, offscreen=True)
+                item.setProperty("open", "true" if n == open_at else "")
+                labels.append(item)
+            control.addItems(labels)
+            control.selectItem(open_at)
+        if self.best is not None:
+            control = self.getControl(ids.SOURCES_BEST)
+            control.reset()
+            control.addItems([self.best[1]])
+        control = self.getControl(ids.SOURCES_LIST)
+        control.reset()
+        control.addItems(self.entries)
+        if self.focus_row is not None and self.focus_row in self.rows_of:
+            control.selectItem(self.rows_of.index(self.focus_row))
+        elif self.rows_of and self.rows_of[0] is None and len(self.rows_of) > 1:
+            control.selectItem(1)
+        if self.best is not None and (self.focus_row is None or self.focus_row == self.best[0]):
+            self.setFocusId(ids.SOURCES_BEST)
+        elif self.entries:
+            self.setFocusId(ids.SOURCES_LIST)
+        elif self.tab_rows:
+            self.setFocusId(next(iter(self.tab_rows)))
 
     def onAction(self, action):
         action_id = action.getId()
-        position = self.getControl(self.list_id).getSelectedPosition()
-        if action_id in (ids.ACTION_MOVE_LEFT, ids.ACTION_MOVE_RIGHT) and 0 <= position < len(self.tabs):
-            step = 1 if action_id == ids.ACTION_MOVE_RIGHT else -1
-            last = len(self.tabs[position]["chips"]) - 1
-            self.cursor[position] = max(0, min(last, self.cursor[position] + step))
-            self.entries[position].setProperty("chip_focus", str(self.cursor[position]))
+        if action_id in (ids.ACTION_MOVE_UP, ids.ACTION_MOVE_DOWN) and self.getFocusId() == ids.SOURCES_LIST:
+            # a heading is not a row to stop on: step over it the way the press was going
+            control = self.getControl(ids.SOURCES_LIST)
+            position = control.getSelectedPosition()
+            if 0 <= position < len(self.rows_of) and self.rows_of[position] is None:
+                step = 1 if action_id == ids.ACTION_MOVE_DOWN else -1
+                if 0 <= position + step < len(self.rows_of):
+                    control.selectItem(position + step)
+                elif self.best is not None:
+                    self.setFocusId(ids.SOURCES_BEST)
             return
         super().onAction(action)
 
     def onClick(self, control_id):
-        position = self.getControl(self.list_id).getSelectedPosition()
-        if control_id == self.list_id and 0 <= position < len(self.tabs):
-            ui.set_window_property("novaflix.source_chip", str(self.cursor[position]))
-        super().onClick(control_id)
+        if control_id in self.tab_rows:
+            row, _, _ = self.tab_rows[control_id]
+            ui.set_window_property("novaflix.source_chip", str(self.getControl(control_id).getSelectedPosition()))
+            self.result = row
+        elif control_id == ids.SOURCES_BEST and self.best is not None:
+            self.result = self.best[0]
+        elif control_id == ids.SOURCES_LIST:
+            position = self.getControl(ids.SOURCES_LIST).getSelectedPosition()
+            if not 0 <= position < len(self.rows_of) or self.rows_of[position] is None:
+                return  # a heading
+            self.result = self.rows_of[position]
+        else:
+            return
+        self.close()
 
 
 class _MenuWindow(_ListWindow):
@@ -127,25 +175,34 @@ def pick_source(heading, rows, focus=0, extras=None):
     except ValueError:
         tabs = []
     tabs = tabs[:len(rows_cards)]
-    for card, tab in zip(rows_cards, tabs):
-        card.kind, card.label, card.chips = "tabs", tab["title"], tuple(tab["chips"])
-    for card, extra in zip(rows_cards, extras or []):
+    for prop in ("has_lang", "has_quality", "has_best", "tab_lang_title", "tab_quality_title"):
+        window.setProperty(prop, "")
+    for row, tab in enumerate(tabs):  # the language tabs have long counts: the wide chip list
+        kind = "lang" if tab.get("wide") else "quality"
+        control_id = ids.SOURCES_LANGUAGES if kind == "lang" else ids.SOURCES_QUALITY
+        window.tab_rows[control_id] = (row, list(tab["chips"]), tab["open"])
+        window.setProperty(f"has_{kind}", "true")
+        window.setProperty(f"tab_{kind}_title", tab["title"])
+    extras = list(extras or []) + [{}] * len(rows_cards)
+    for row in range(len(tabs), len(rows_cards)):
+        card, extra = rows_cards[row], extras[row]
         if extra.get("details"):
             card.details = extra["details"]
-        card.layout, card.heading = extra.get("layout", ""), extra.get("heading", "")
+        card.layout = extra.get("layout", "")
         if card.layout == "best":
             card.chips = tuple(extra.get("chips", ()))
-    window.entries = items.to_listitems(rows_cards)
-    for item, card in zip(window.entries, rows_cards):
-        if card.layout == "best":
+            item = items.to_listitem(card)
             item.setProperty("best_label", ui.string(30551))
             item.setProperty("ready_label", ui.string(30193))
-    window.tabs, window.cursor = tabs, [tab["open"] for tab in tabs]
-    for item, tab in zip(window.entries, tabs):
-        item.setProperty("chip_open", str(tab["open"]))
-        item.setProperty("chip_focus", str(tab["open"]))
-        item.setProperty("chip_wide", "true" if tab.get("wide") else "")
-    window.focus = focus
+            window.best = (row, item)
+            window.setProperty("has_best", "true")
+            continue
+        if extra.get("heading"):
+            window.entries.append(items.to_listitem(cards.Card(label=extra["heading"], kind="heading")))
+            window.rows_of.append(None)
+        window.entries.append(items.to_listitem(card))
+        window.rows_of.append(row)
+    window.focus_row = focus
     window.doModal()
     return -1 if window.result is None else window.result
 

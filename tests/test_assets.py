@@ -23,7 +23,7 @@ SHAPES = {"av-white.png": (8, 8), "av-dot.png": (16, 16), "av-logo.png": (280, 2
           "av-btn-primary.png": (156, 78), "av-btn-primary-focus.png": (156, 78),
           "av-btn-secondary.png": (156, 78), "av-btn-secondary-focus.png": (156, 78),
           # visual ideas: Explore chips, My List tabs, Search
-          "av-pill52.png": (104, 52), "av-pill62-ring.png": (124, 62), "av-pill52-line.png": (104, 52),
+          "av-pill52.png": (104, 52), "av-pill62-ring.png": (124, 62),
           "av-pill42.png": (84, 42), "av-pill52-ring.png": (104, 52), "av-shade-search.png": (8, 512),
           "av-searchbar.png": (168, 84), "av-searchbar-focus.png": (168, 84),
           "av-btn84.png": (168, 84), "av-btn84-focus.png": (168, 84)}

@@ -87,11 +87,56 @@ def test_look_off_keeps_kodi_dialogs():
 
 
 def test_source_dialog_focuses_the_requested_row():
-    # The quality row sits on top; the first source is selected so OK still plays the best one.
-    rows = [("Quality: All (2) — 4K / UHD 1 · 1080p 1", ""), ("[A] Movie 2160p", "2160p · Ready to play")]
+    # The quality tabs sit above the list in their own row; the first source is selected so OK plays it.
+    import json
+    ui.set_window_property("novaflix.source_tabs", json.dumps([{"title": "Quality", "chips": ["All 2", "4K 1", "1080p 1"],
+                                                                "open": 0, "wide": False}]))
+    rows = [("Quality: All (2) — 4K / UHD 1 · 1080p 1", ""), ("[A] Movie 1080p", "1080p · Ready to play"),
+            ("[B] Movie 720p", "720p · Ready to play")]
     xbmcgui.modal_scripts.append(back)
-    ui.select_details("Movie", rows, focus=1)
-    assert xbmcgui.xml_dialogs[-1].getControl(ids.SOURCES_LIST).getSelectedPosition() == 1
+    ui.select_details("Movie", rows, focus=2)
+    window = xbmcgui.xml_dialogs[-1]
+    assert [i.getLabel() for i in window.getControl(ids.SOURCES_LIST).items] == ["[A] Movie 1080p", "[B] Movie 720p"]
+    assert window.getControl(ids.SOURCES_LIST).getSelectedPosition() == 1 and window.getFocusId() == ids.SOURCES_LIST
+    assert [i.getLabel() for i in window.getControl(ids.SOURCES_QUALITY).items] == ["All 2", "4K 1", "1080p 1"]
+    assert window.properties["tab_quality_title"] == "Quality" and window.properties["has_lang"] == ""
+
+
+def test_source_dialog_best_pick_headings_and_chip_clicks():
+    import json
+    ui.set_window_property("novaflix.source_tabs", json.dumps([{"title": "Quality", "chips": ["All 3", "4K 1", "1080p 2"],
+                                                                "open": 0, "wide": False}]))
+    rows = [("Quality", ""), ("A 2160p", "2160p · Ready to play"), ("B 1080p", "1080p · Ready to play"),
+            ("C 1080p", "1080p · Needs downloading"), ("Order: Best quality", "")]
+    extras = [{}, {"layout": "best", "chips": ["4K", "HDR", "7.0 GB"], "details": "HDR · 7.0 GB"},
+              {"layout": "first", "heading": "1080p · 2", "details": "2.6 GB"}, {"details": "2.4 GB"}, {}]
+
+    def look(w):
+        assert w.getFocusId() == ids.SOURCES_BEST
+        best = w.getControl(ids.SOURCES_BEST).items[0]
+        assert best.getLabel() == "A 2160p" and best.properties["chip1"] == "HDR"
+        listed = w.getControl(ids.SOURCES_LIST).items
+        assert [(i.getLabel(), i.properties["kind"]) for i in listed] == [
+            ("1080p · 2", "heading"), ("B 1080p", "source"), ("C 1080p", "source"), ("Order: Best quality", "source")]
+        w.getControl(ids.SOURCES_LIST).selectItem(0)
+        w.onClick(ids.SOURCES_LIST)  # a heading does nothing
+        assert not w.closed
+        w.getControl(ids.SOURCES_LIST).selectItem(2)
+        w.onClick(ids.SOURCES_LIST)
+    xbmcgui.modal_scripts.append(look)
+    assert ui.select_details("Movie", rows, focus=1, extras=extras) == 3  # "C 1080p" is row 3
+
+    def best(w):
+        w.onClick(ids.SOURCES_BEST)
+    xbmcgui.modal_scripts.append(best)
+    assert ui.select_details("Movie", rows, focus=1, extras=extras) == 1
+
+    def chip(w):
+        w.getControl(ids.SOURCES_QUALITY).selectItem(2)
+        w.onClick(ids.SOURCES_QUALITY)
+    xbmcgui.modal_scripts.append(chip)
+    assert ui.select_details("Movie", rows, focus=1, extras=extras) == 0
+    assert ui.get_window_property("novaflix.source_chip") == "2"
 
 
 def test_source_dialog_shows_the_title_being_played():
@@ -151,28 +196,22 @@ def test_look_off_ok_and_select_stay_kodi():
     assert not any(d.xml_file in ("novaflix-confirm.xml", "novaflix-menu.xml") for d in xbmcgui.xml_dialogs)
 
 
-def test_tab_chips_are_chosen_on_the_row():
+def test_tab_chips_are_chosen_on_their_own_row():
     import json
     ui.set_window_property("novaflix.source_tabs", json.dumps(
         [{"title": "Quality", "chips": ["All 3", "4K 1", "1080p 2"], "open": 0}]))
 
     def script(window):
-        row = window.getControl(ids.SOURCES_LIST).items[0]
-        assert row.properties["kind"] == "tabs" and row.properties["chip_focus"] == "0"
-        assert row.properties["chip_open"] == "0" and row.properties["chip2"] == "1080p 2"
-        window.onAction(xbmcgui.Action(2))  # right
-        window.onAction(xbmcgui.Action(2))
-        assert row.properties["chip_focus"] == "2"
-        window.onAction(xbmcgui.Action(2))  # stays on the last chip
-        window.onAction(xbmcgui.Action(1))  # left
-        window.getControl(ids.SOURCES_LIST).selectItem(0)
-        window.onClick(ids.SOURCES_LIST)
+        chips = window.getControl(ids.SOURCES_QUALITY).items
+        assert [c.properties["open"] for c in chips] == ["true", "", ""] and chips[2].getLabel() == "1080p 2"
+        window.getControl(ids.SOURCES_QUALITY).selectItem(1)
+        window.onClick(ids.SOURCES_QUALITY)
     xbmcgui.modal_scripts.append(script)
     assert ui.select_details("x", [("Quality: All (3) — 4K / UHD 1 · 1080p 2", ""), ("a 2160p", "Ready to play")]) == 0
     assert ui.get_window_property("novaflix.source_chip") == "1"
 
 
-def test_language_chips_are_wide():
+def test_language_chips_have_their_own_wide_row():
     import json
     ui.set_window_property("novaflix.source_tabs", json.dumps(
         [{"title": "Language", "chips": ["English 77", "Polish 10"], "open": 0, "wide": True},
@@ -180,5 +219,24 @@ def test_language_chips_are_wide():
     xbmcgui.modal_scripts.append(back)
     ui.select_details("x", [("Language: English (77) — Polish 10", ""), ("Quality: All (3) — 4K / UHD 1", ""),
                             ("a 2160p", "Ready to play")])
-    rows = xbmcgui.xml_dialogs[-1].getControl(ids.SOURCES_LIST).items
-    assert rows[0].properties["chip_wide"] == "true" and rows[1].properties["chip_wide"] == ""
+    w = xbmcgui.xml_dialogs[-1]
+    assert [c.getLabel() for c in w.getControl(ids.SOURCES_LANGUAGES).items] == ["English 77", "Polish 10"]
+    assert [c.getLabel() for c in w.getControl(ids.SOURCES_QUALITY).items] == ["All 3", "4K 1"]
+    assert (w.properties["has_lang"], w.properties["has_quality"]) == ("true", "true")
+
+
+def test_moving_onto_a_group_heading_steps_over_it():
+    rows = [("A 1080p", "1080p · Ready to play"), ("B 720p", "720p · Ready to play")]
+    extras = [{"layout": "first", "heading": "1080p · 1"}, {"layout": "first", "heading": "720p · 1"}]
+
+    def script(w):
+        listed = w.getControl(ids.SOURCES_LIST)
+        listed.selectItem(2)  # Kodi has moved Down onto the "720p · 1" heading
+        w.onAction(xbmcgui.Action(ids.ACTION_MOVE_DOWN))
+        assert listed.getSelectedPosition() == 3
+        listed.selectItem(2)  # and Up onto it from "B 720p"
+        w.onAction(xbmcgui.Action(ids.ACTION_MOVE_UP))
+        assert listed.getSelectedPosition() == 1
+        w.onAction(xbmcgui.Action(92))
+    xbmcgui.modal_scripts.append(script)
+    assert ui.select_details("x", rows, extras=extras) == -1

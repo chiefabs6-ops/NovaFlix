@@ -198,8 +198,18 @@ def main():
     save(rounded((112, 56), 28), "av-pill56.png")  # Genres: Films / Shows tabs
     save(rounded((104, 52), 26), "av-pill52.png")  # Explore chips and My List tabs
     save(outline((124, 62), 31, 3), "av-pill62-ring.png")  # focus ring 5 px outside a 52 px chip
-    save(outline((104, 52), 26, 2), "av-pill52-line.png")  # the Reset chip: an outline only
     save(rounded((84, 42), 21), "av-pill42.png")  # Search: recent searches
+    # Explore chips (buttons sized to their words): a 52 px pill inset 5 px; on focus white with a 3 px cyan ring
+    for name, kind in (("av-chip.png", "fill"), ("av-chip-focus.png", "focus"), ("av-chip-line.png", "line")):
+        def chip(d, k, kind=kind):
+            box = (5 * k, 5 * k, 119 * k - 1, 57 * k - 1)
+            if kind == "line":
+                d.rounded_rectangle(box, 26 * k, outline=WHITE + (255,), width=2 * k)
+            else:
+                d.rounded_rectangle(box, 26 * k, fill=WHITE + (255,))
+            if kind == "focus":
+                d.rounded_rectangle((0, 0, 124 * k - 1, 62 * k - 1), 31 * k, outline=CYAN + (255,), width=3 * k)
+        save(smooth((124, 62), chip), name)
     save(outline((104, 52), 26, 3), "av-pill52-ring.png")  # focus ring 5 px outside a 42 px chip
     save(stops((8, 512), False, BG, [(0, .6), (.45, .85), (1, 1)]), "av-shade-search.png")
     save(stops((1160, 8), True, BG, [(0, 0), (.12, .85), (.3, 1), (1, 1)]), "av-shade-panel.png")  # source list

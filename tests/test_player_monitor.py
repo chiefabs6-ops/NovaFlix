@@ -347,10 +347,10 @@ def test_up_next_without_saved_details_shows_the_number_only(mon, monkeypatch):
 def test_up_next_counts_down_then_plays_by_itself(mon):
     dialog = up_next(mon)  # shown at now 0
     assert (dialog.properties["seconds"], dialog.properties["ring"]) == ("20", "av-ring-00.png")
-    assert dialog.getControl(9002).percent == 100
+    assert dialog.getControl(9002).percent == 0  # the bar fills as the time runs out (owner, 2026-11-04)
     play_to(mon, LENGTH - 81, 8)
     assert (dialog.properties["seconds"], dialog.properties["ring"]) == ("12", "av-ring-08.png")
-    assert dialog.getControl(9002).percent == 60
+    assert dialog.getControl(9002).percent == 40
     assert xbmc.Player.stops == 0
     play_to(mon, LENGTH - 69, 20)
     assert dialog.closed and xbmc.Player.stops == 1

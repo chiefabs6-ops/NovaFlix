@@ -296,8 +296,7 @@ def test_source_drawer_counts_and_title_details(monkeypatch):
 
     def script(window):
         seen.update(window.properties)
-        window.getControl(600).selectItem(len(window.entries) - 1)  # the source is the last row
-        window.onClick(600)
+        window.onClick(601)  # the one source is the best pick
     xbmcaddon.settings["novaflix_look"] = True
     xbmcgui.modal_scripts.append(script)
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
@@ -316,11 +315,8 @@ def test_quality_chip_chosen_on_the_row_needs_no_menu(monkeypatch):
 
     def pick_1080p(window):
         shown.append([i.getLabel() for i in window.entries])
-        window.getControl(600).selectItem(0)  # up to the Quality row (the list opens on the first source)
-        window.onAction(xbmcgui.Action(2))  # All -> 4K
-        window.onAction(xbmcgui.Action(2))  # 4K -> 1080p
-        window.getControl(600).selectItem(0)
-        window.onClick(600)
+        window.getControl(603).selectItem(2)  # the Quality chips: All, 4K, 1080p
+        window.onClick(603)
 
     def look_and_leave(window):
         shown.append([i.getLabel() for i in window.entries])
@@ -379,15 +375,15 @@ def test_styled_list_shows_the_best_pick_and_group_headings(monkeypatch):
     seen = []
 
     def look(window):
-        seen.extend((i.getLabel(), dict(i.properties)) for i in window.entries)
+        seen.extend((i.getLabel(), dict(i.properties)) for i in window.getControl(601).items)
+        seen.extend((i.getLabel(), dict(i.properties)) for i in window.getControl(600).items)
         window.onAction(xbmcgui.Action(92))
     xbmcgui.modal_scripts.append(look)
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
-    sources = [(label, p) for label, p in seen if p.get("kind") == "source" and p.get("status") != "action"]
-    (best_label, best), (_, second) = sources[0], sources[1]
+    (best_label, best), (heading, _), (second, _) = seen[0], seen[1], seen[2]
     assert best_label.startswith("Dune.2021.2160p") and best["layout"] == "best"
     assert [best[f"chip{n}"] for n in range(3)] == ["4K", "Dolby Vision", "HDR"]
-    assert second["layout"] == "first" and second["heading"] == "1080p · 1"
+    assert heading == "1080p · 1" and second.startswith("Dune.2021.1080p")
     assert best["best_label"] == "Best pick" and best["ready_label"] == "Ready to play"
 
 
@@ -482,3 +478,17 @@ def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
         def close(self): pass
     sources._precheck(object(), [], None, None, 2, "X", Early())
     assert seen == [True]
+
+
+def test_saved_sources_still_wait_in_the_new_look(monkeypatch):
+    """Owner, 2026-11-04: with the sources saved (no search) the TorBox check still shows the step list."""
+    uhd = "c" * 40
+    xbmcaddon.settings["novaflix_look"] = True
+    Net(FakeTorBox(cached=(uhd,)), [stream(uhd, "Dune.2021.2160p.WEB-DL.x265-GRP", "Dune.2021.2160p.WEB-DL.x265-GRP.mkv")])
+    xbmcgui.modal_scripts.extend([lambda w: w.onAction(xbmcgui.Action(92))] * 2)
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
+    xbmcgui.xml_dialogs.clear()
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])  # saved: no search this time
+    windows = [d for d in xbmcgui.xml_dialogs if d.xml_file == "novaflix-progress.xml"]
+    assert len(windows) == 1 and windows[0].properties["mode"] == "steps"
+    assert (windows[0].properties["step0_name"], windows[0].properties["step0_state"]) == ("TorBox cache", "done")

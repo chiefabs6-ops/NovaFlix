@@ -19,7 +19,9 @@ GRID_EMPTY_ACTION = 410  # "Browse Trending Now" on an empty personal list
 GENRE_TAB_FILMS = 411    # Genres: Films / Shows tabs
 GENRE_TAB_SHOWS = 412
 GRID_TABS = 413          # My List: All / Films / Shows
-GRID_CHIPS = 420         # Explore lists: Sort / Genre / Year / Rating chips above the grid
+GRID_CHIPS = 420         # Explore lists: the row (grouplist) of Sort / Genre / Year / Rating chips above the grid
+GRID_CHIP_BUTTONS = (421, 422, 423, 424)  # the chips, each showing its choice ("Genre  Action")
+GRID_CHIP_RESET = 425
 SEARCH_BAR = 450         # Search: the bar (opens the keyboard)
 SEARCH_PHONE = 451       # Search from phone
 SEARCH_UNPAIR = 452      # Unpair phone (only when one is paired)
@@ -35,6 +37,9 @@ SHOW_SEASON = 503   # season tabs (TV): a horizontal list, one pill per season
 SHOW_EPISODES = 510
 SHOW_PLOT = 520     # the plot: focusable so it can scroll through
 SOURCES_LIST = 600
+SOURCES_BEST = 601          # board 3: the best pick, a list of one row
+SOURCES_LANGUAGES = 602     # the language tabs (chips)
+SOURCES_QUALITY = 603       # the quality tabs (chips)
 CONFIRM_YES = 700
 CONFIRM_NO = 701
 PROGRESS_BAR = 710
@@ -47,6 +52,7 @@ ACTION_BACK = {9, 10, 92}        # parent dir, previous menu, back
 ACTION_CONTEXT = {117}           # context menu / hold OK
 ACTION_MOVE_LEFT = 1
 ACTION_MOVE_RIGHT = 2
+ACTION_MOVE_UP = 3
 ACTION_MOVE_DOWN = 4
 ACTION_MOVES = {1, 2, 3, 4, 5, 6}  # left, right, up, down, page up, page down
 
@@ -56,10 +62,11 @@ WINDOW_IDS = {
     "novaflix-login.xml": [9000],
     "novaflix-confirm.xml": [CONFIRM_YES, CONFIRM_NO],
     "novaflix-progress.xml": [PROGRESS_BAR, PROGRESS_CANCEL, PROGRESS_FOUND],
-    "novaflix-sources.xml": [SOURCES_LIST],
+    "novaflix-sources.xml": [SOURCES_LIST, SOURCES_BEST, SOURCES_LANGUAGES, SOURCES_QUALITY],
     "novaflix-menu.xml": [MENU_LIST],
     "novaflix-show.xml": [SHOW_PLAY, SHOW_FAVOURITE, SHOW_RELATED, SHOW_SEASON, SHOW_EPISODES, SHOW_PLOT],
     "novaflix-app.xml": [SIDEBAR, SIDEBAR_SETTINGS, MENU_GROUP, HERO_PLAY, HERO_INFO, HERO_PLOT, HERO_DOTS, *HOME_ROWS, HOME_RETRY, GRID, GRID_TILES, GRID_EMPTY_ACTION,
-                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, GRID_TABS, *SEARCH_CONTROLS,
+                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, *GRID_CHIP_BUTTONS, GRID_CHIP_RESET, GRID_TABS,
+                         *SEARCH_CONTROLS,
                          *RELATED_ROWS],
 }

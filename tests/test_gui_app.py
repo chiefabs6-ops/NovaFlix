@@ -576,4 +576,25 @@ def test_a_chip_with_no_results_says_so(app, monkeypatch):
     select_sidebar(app, "popular_movies")
     app.grid.chip_focus = "sort"
     app.grid.load("popular_movies:sort=popular")
-    assert app.window.properties["grid_empty_hint"] == "Nothing here." and app.window.getFocusId() == ids.GRID_CHIPS
+    assert app.window.properties["grid_empty_hint"] == "Nothing here." and app.window.getFocusId() == ids.GRID_CHIP_BUTTONS[0]
+
+
+def test_chips_are_buttons_that_show_the_choice(app, monkeypatch):
+    """Owner, 2026-11-04: each chip's own text changes to the choice ("Genre Action")."""
+    chips = [Card(label="Sort", label2="Newest first", kind="chip", action=("chip", "popular_movies", "", "sort"),
+                  state="default"),
+             Card(label="Genre", label2="Action", kind="chip", action=("chip", "popular_movies", "", "genre"),
+                  state="set"),
+             Card(label="Reset", kind="chip", action=("chip", "popular_movies", "", "reset"), state="reset")]
+    monkeypatch.setattr(lists, "load", lambda key, page_no=1: lists.Page(
+        "Popular movies", [Card(label="A", action=("title", "movie", 1))], chips=chips))
+    select_sidebar(app, "popular_movies")
+    w = app.window
+    assert "Newest first" in w.properties["chip0_label"] and "Sort" in w.properties["chip0_label"]
+    assert "[B]Action[/B]" in w.properties["chip1_label"] and w.properties["chip3_label"] == ""
+    assert w.properties["grid_reset"] == "true"
+    run = []
+    monkeypatch.setattr(app, "run", run.append)
+    w.onClick(ids.GRID_CHIP_BUTTONS[1])
+    w.onClick(ids.GRID_CHIP_RESET)
+    assert run == [chips[1].action, chips[2].action]
