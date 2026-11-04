@@ -81,6 +81,8 @@ class GridView:
         self.loading = False
         self.chips = []
         self.chip_focus = None  # the chip part to keep focus on after a chip changed the list
+        self.tabs = []
+        self.tab_focus = False  # a tab changed the list: focus stays on the tabs
 
     def load(self, key):
         self.key, self.cards, self.page, self.more = key, [], 1, False
@@ -91,9 +93,10 @@ class GridView:
         for control_id in ids.GRIDS:
             w.getControl(control_id).reset()
         w.getControl(ids.GRID_CHIPS).reset()
-        self.chips = []
+        w.getControl(ids.GRID_TABS).reset()
+        self.chips, self.tabs = [], []
         for prop in ("grid_title", "grid_empty", "grid_empty_hint", "grid_empty_action", "grid_empty_icon", "grid_peek",
-                     "grid_chips"):
+                     "grid_chips", "grid_tabs"):
             w.setProperty(prop, "")
         w.setProperty("grid_genre_tab", genre_tab(key))
         search_page = key == "search"
@@ -137,9 +140,13 @@ class GridView:
             # the focused-title peek above the grid, only on pages of films and shows
             w.setProperty("grid_peek", "true" if any(c.kind_label for c in page.cards) else "")
             self._fill_chips(page.chips)
+            self._fill_tabs(page.tabs)
             if self.chips and self.chip_focus:
                 w.setFocusId(ids.GRID_CHIPS)
                 self.chip_focus = None
+            elif self.tabs and self.tab_focus:
+                w.setFocusId(ids.GRID_TABS)
+                self.tab_focus = False
             elif page.cards:
                 w.setFocusId(self.cid)
             else:
@@ -168,8 +175,8 @@ class GridView:
         w = self.app.window
         w.setProperty("grid_empty", ui.string(30256))
         w.setProperty("grid_empty_hint", page.empty or "")
-        w.setProperty("grid_empty_icon", EMPTY_ICONS.get(self.key, "av-icon-search.png"))
-        offer = self.key in EMPTY_OFFERS
+        w.setProperty("grid_empty_icon", EMPTY_ICONS.get(self.key.partition(":")[0], "av-icon-search.png"))
+        offer = self.key.partition(":")[0] in EMPTY_OFFERS
         w.setProperty("grid_empty_action", ui.string(30500) if offer else "")
         if offer:
             w.setFocusId(ids.GRID_EMPTY_ACTION)
@@ -202,12 +209,26 @@ class GridView:
         elif self.chip_focus == "reset":
             control.selectItem(0)
 
+    def _fill_tabs(self, tabs):
+        """Board 8: All / Films / Shows above My List, the open one selected."""
+        w = self.app.window
+        self.tabs = list(tabs)
+        w.setProperty("grid_tabs", "true" if tabs else "")
+        if tabs:
+            control = w.getControl(ids.GRID_TABS)
+            control.addItems(items.to_listitems(self.tabs))
+            control.selectItem(next((n for n, t in enumerate(self.tabs) if t.state == "set"), 0))
+
+    def selected_tab(self):
+        position = self.app.window.getControl(ids.GRID_TABS).getSelectedPosition()
+        return self.tabs[position] if 0 <= position < len(self.tabs) else None
+
     def selected_chip(self):
         position = self.app.window.getControl(ids.GRID_CHIPS).getSelectedPosition()
         return self.chips[position] if 0 <= position < len(self.chips) else None
 
     def refresh(self):
-        if self.key in ("continue", "mylist"):
+        if self.key.partition(":")[0] in ("continue", "mylist"):
             self.load(self.key)
 
 
@@ -404,6 +425,10 @@ class App:
             card = self.grid.selected()
             if card:
                 self.run(card.action)
+        elif control_id == ids.GRID_TABS:
+            tab = self.grid.selected_tab()
+            if tab:
+                self.run(tab.action)
         elif control_id == ids.GRID_CHIPS:
             chip = self.grid.selected_chip()
             if chip:
@@ -448,6 +473,11 @@ class App:
             self.grid.load(self.grid.key)
         elif kind == "plugin_play":
             actions.play_url(action[1])
+        elif kind == "swap":  # another tab of the same list: it replaces the list, so Back still leaves it
+            if self.stack:
+                self.stack[-1] = action[1]
+            self.grid.tab_focus = True
+            self.grid.load(action[1])
         elif kind == "chip":
             try:
                 key = actions.choose_filter_part(action[1], action[2], action[3])

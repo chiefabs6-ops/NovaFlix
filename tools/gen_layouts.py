@@ -248,6 +248,26 @@ AVAIL_DOTS = (("available", OK), ("upcoming", WARN), ("sub_only", INK2), ("unava
 EPISODE_TAGS = (("next", CYAN_HI, 96), ("new", OK, 58), ("upcoming", INK2, 116))
 
 
+def tag_pill(left, top):
+    """The one tag look everywhere: small coloured words on the watched tick's see-through dark."""
+    out = []
+    for tag, ink, tag_w in EPISODE_TAGS:
+        here = f"String.IsEqual(ListItem.Property(tag),{tag})"
+        out += [img(left, top, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=here),
+                lbl(left, top, tag_w, 32, "font_flag", ink,
+                    "[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]", align="center", visible=here)]
+    return out
+
+
+def card_progress(left, top, width):
+    """A started film or episode: a thin cyan bar (ListItem.Property(progress), 0-100)."""
+    return (f'<control type="progress"><left>{left}</left><top>{top}</top><width>{width}</width><height>4</height>'
+            '<info>ListItem.Property(progress)</info>'
+            '<texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg>'
+            f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
+            '<visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>')
+
+
 def wide_card(width, height, focused, episode=False, cid=None):
     """Continue Watching / episodes: the picture with its title, details and progress over it."""
     body = [
@@ -270,14 +290,10 @@ def wide_card(width, height, focused, episode=False, cid=None):
         '<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible></control>',
     ]
     if episode:  # tags: Up next (cyan), New (green), Upcoming (grey, card dimmed)
-        for tag, ink, tag_w in EPISODE_TAGS:
-            here = f"String.IsEqual(ListItem.Property(tag),{tag})"
-            if tag == "upcoming":
-                body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible=here
-                                   ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
-            body += [img(14, 14, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=here),
-                     lbl(14, 14, tag_w, 32, "font_flag", ink, "[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]",
-                         align="center", visible=here)]
+        body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",
+                           visible="String.IsEqual(ListItem.Property(tag),upcoming)"
+                           ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
+        body += tag_pill(14, 14)
     if episode:  # watched episodes: dimmed, with a check
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible="String.IsEqual(ListItem.Property(watched),true)"
                            ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
@@ -312,6 +328,8 @@ def poster_card(width, height, focused, cid=None):
         img(12, 12, 130, 32, "av-pill32.png", "D9000000", border=16, visible="!String.IsEmpty(ListItem.Property(dub))"),
         lbl(12, 12, 130, 32, "font10", INK, "$INFO[ListItem.Property(dub)]", align="center",
             visible="!String.IsEmpty(ListItem.Property(dub))"),
+        *tag_pill(10, 10),
+        card_progress(12, height - 16, width - 24),
     ]
     if focused:
         body.insert(0, img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
@@ -487,7 +505,8 @@ def peek(container, top=150, text_extra=""):
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
         group(0, 0, 1920, 1080, lines(
             lbl(X, top, 1300, 76, "font52_title", INK, f"$INFO[{item}.Label]"),
-            lbl(X, top + 80, 1500, 40, "font12", INK2, f"$INFO[{item}.Property(meta_line)]"),
+            lbl(X, top + 80, 1500, 40, "font12", INK2,
+                f"$INFO[{item}.Property(news),[COLOR {OK}][B],[/B][/COLOR] · ]$INFO[{item}.Property(meta_line)]"),
             f'<control type="textbox"><left>{X}</left><top>{top + 128}</top><width>1000</width><height>70</height>'
             f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[{item}.Property(plot)]</label></control>',
         ), extra=text_extra),
@@ -495,6 +514,30 @@ def peek(container, top=150, text_extra=""):
 
 
 CHIPS_ON = "!String.IsEmpty(Window.Property(grid_chips))"
+TABS_ON = "!String.IsEmpty(Window.Property(grid_tabs))"
+
+
+def _grid_tab(focused):
+    """Board 8: one My List tab; the open one white, the focused one ringed."""
+    me = "Control.HasFocus(413)" if focused else "false"
+    here = "String.IsEqual(ListItem.Property(state),set)"
+    parts = [img(0, 0, 190, 52, "av-pill52.png", INK, border=26, visible=here),
+             img(0, 0, 190, 52, "av-pill52.png", S3 if focused else S2, border=26, visible="!" + here),
+             lbl(0, 0, 190, 52, "font10", GROUND, "[B]$INFO[ListItem.Label][/B]", align="center", visible=here),
+             lbl(0, 0, 190, 52, "font10", INK2, "[B]$INFO[ListItem.Label][/B]", align="center", visible="!" + here)]
+    if focused:
+        parts.insert(0, img(-5, -5, 200, 62, "av-pill62-ring.png", CYAN, border=31, visible=me))
+        return group(16, 14, 190, 52, "\n".join(parts), extra=zoom_when(me, 105, "auto"))
+    return group(16, 14, 190, 52, "\n".join(parts))
+
+
+def grid_tabs():
+    return lines(
+        f'<control type="list" id="413"><left>444</left><top>38</top><width>900</width><height>80</height>',
+        '<orientation>horizontal</orientation><ondown>400</ondown><onleft>100</onleft>',
+        '<itemlayout width="202" height="80">', _grid_tab(False), "</itemlayout>",
+        '<focusedlayout width="202" height="80">', _grid_tab(True), "</focusedlayout>",
+        f"<visible>{TABS_ON}</visible></control>")
 CHIP_WIDTHS = (("reset", 130), ("s", 190), ("m", 240), ("l", 300), ("xl", 380))
 
 
@@ -627,7 +670,7 @@ def grid():
     panel = lines(
         f'<control type="panel" id="400"><left>{X - PAD}</left><top>440</top><width>{1920 - X + PAD}</width><height>612</height>',
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
-        f'<onleft>100</onleft><onup condition="{CHIPS_ON}">420</onup>',
+        f'<onleft>100</onleft><onup condition="{CHIPS_ON}">420</onup><onup condition="{TABS_ON}">413</onup>',
         f'<itemlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, False, cid=400), "</itemlayout>",
         f'<focusedlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, True, cid=400), "</focusedlayout>",
         f"{_visible(neg(tiles_on))}</control>")
@@ -671,6 +714,7 @@ def grid():
             visible=peek_on + " + Integer.IsGreater(Container(400).NumItems,0)"),
         lbl(X, 46, 1500, 64, "font45_title", INK, "$INFO[Window.Property(grid_title)]"),
         explore_chips(),
+        grid_tabs(),
         genre_tabs(),
         panel,
         tiles,

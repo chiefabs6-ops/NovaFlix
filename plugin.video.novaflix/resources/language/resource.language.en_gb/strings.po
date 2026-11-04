@@ -1037,3 +1037,19 @@ msgstr ""
 msgctxt "#30540"
 msgid "Reset"
 msgstr ""
+
+msgctxt "#30541"
+msgid "All · %d"
+msgstr ""
+
+msgctxt "#30542"
+msgid "Films · %d"
+msgstr ""
+
+msgctxt "#30543"
+msgid "Shows · %d"
+msgstr ""
+
+msgctxt "#30544"
+msgid "New episode · S%d E%d"
+msgstr ""

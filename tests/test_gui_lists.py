@@ -296,3 +296,56 @@ def test_my_list_cards_carry_the_title_details(monkeypatch):
     cards = {c.label: c for c in lists.load("mylist").cards}
     assert cards["A"].wide == "b1.jpg" and cards["A"].plot == "Plot." and cards["A"].rating == "★ 7.5"
     assert cards["B"].poster == "p2.jpg" and cards["B"].wide is None  # offline: the saved card
+
+
+# -- Visual ideas, Task 3: My List tabs and tags ---------------------------------------------------
+
+def _shelf(monkeypatch, titles):
+    """My List with these full titles saved (oldest first); details come from them, no network."""
+    for t in titles:
+        MyList(paths.profile_dir()).add(media.Title(media_type=t.media_type, tmdb_id=t.tmdb_id, title=t.title))
+    by_key = {(t.media_type, t.tmdb_id): t for t in titles}
+
+    class Shelf:
+        has_token = True
+
+        def title(self, media_type, tmdb_id):
+            return by_key[(media_type, int(tmdb_id))]
+    monkeypatch.setattr(lists, "_library", lambda: Shelf())
+
+
+def _day(n):
+    import datetime
+    return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+
+
+def test_my_list_tabs_counts_and_filter(monkeypatch):
+    titles = [media.Title(media_type="movie", tmdb_id=i, title=f"F{i}") for i in (1, 2)]
+    titles += [media.Title(media_type="tv", tmdb_id=i, title=f"S{i}") for i in (3, 4, 5)]
+    _shelf(monkeypatch, titles)
+    page = lists.load("mylist")
+    assert [(t.label, t.state) for t in page.tabs] == [("All · 5", "set"), ("Films · 2", "default"),
+                                                      ("Shows · 3", "default")]
+    assert [t.action for t in page.tabs] == [("swap", "mylist"), ("swap", "mylist:movie"), ("swap", "mylist:tv")]
+    shows = lists.load("mylist:tv")
+    assert {c.label for c in shows.cards} == {"S3", "S4", "S5"}
+    assert [t.state for t in shows.tabs] == ["default", "default", "set"]
+
+
+def test_my_list_new_episode_first_and_tagged(monkeypatch):
+    film = media.Title(media_type="movie", tmdb_id=1, title="Film")
+    soon = media.Title(media_type="tv", tmdb_id=2, title="Soon", next_air=(3, 1, _day(3)), last_aired=(2, 8, _day(-60)))
+    fresh = media.Title(media_type="tv", tmdb_id=3, title="Fresh", last_aired=(2, 5, _day(-3)))
+    seen = media.Title(media_type="tv", tmdb_id=4, title="Seen", last_aired=(1, 2, _day(-1)))
+    _shelf(monkeypatch, [film, soon, fresh, seen])
+    h = WatchHistory(paths.profile_dir())
+    for t in (film, seen):
+        h.remember_title(t)
+    h.save_position("tv", 4, 1, 2, 2790, 2800)  # the new episode is already watched
+    h.save_position("movie", 1, 0, 0, 600, 1000)
+    cards = lists.load("mylist").cards
+    assert cards[0].label == "Fresh" and (cards[0].tag, cards[0].news) == ("new", "New episode · S2 E5")
+    by = {c.label: c for c in cards}
+    assert by["Soon"].tag == "upcoming" and by["Soon"].tag_label == "Upcoming"
+    assert by["Seen"].tag == "" and by["Film"].tag == ""
+    assert by["Film"].progress == "60" and by["Fresh"].progress == "0"

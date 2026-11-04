@@ -38,6 +38,7 @@ class Page:
     empty: str = ""
     titles: list = field(default_factory=list)   # raw Titles of title lists (the Home hero uses Trending's)
     chips: list = field(default_factory=list)    # Explore lists: Sort / Genre / Year / Rating (/ Reset) chips
+    tabs: list = field(default_factory=list)     # My List: All / Films / Shows
 
 
 @dataclass
@@ -69,9 +70,8 @@ def load(key, page=1, chips=True):
         return _titles_page(text(TITLES[name]), titles, more)
     if name == "continue":
         return Page(text(30001), _continue_cards(network=arg != "local"), False, text(30226))
-    if name == "mylist":
-        saved = MyList(paths.profile_dir()).all()
-        return Page(text(30415), [cards.title_card(t, text) for t in _with_details(saved)], False, text(30428))
+    if name == "mylist":  # "mylist", "mylist:movie", "mylist:tv"
+        return _my_list(arg)
     if name == "genres":  # "genres" / "genres:movie" for films, "genres:tv" for shows (one tab each)
         media_type = media.TV if arg == media.TV else media.MOVIE
         tiles = [cards.Card(label=genre, kind="genre", action=("grid", f"genre:{media_type}:{genre_id}"))
@@ -141,6 +141,63 @@ def _browse_page(name, filters, page, chips=True):
     if page == 1 and chips:
         result.chips = filter_chips(name, filters, dict(library.genres(browse.LISTS[name][0])))
     return result
+
+
+MY_LIST_TABS = (("", 30541), (media.MOVIE, 30542), (media.TV, 30543))
+
+
+def _my_list(only):
+    """Board 8: My List with All / Films / Shows tabs; titles with a new episode first, tagged."""
+    import datetime
+    text = ui.string
+    saved = MyList(paths.profile_dir()).all()
+    counts = {"": len(saved), media.MOVIE: 0, media.TV: 0}
+    for t in saved:
+        counts[t.media_type] = counts.get(t.media_type, 0) + 1
+    tabs = [cards.Card(label=text(sid) % counts[kind], kind="chip", action=("swap", f"mylist:{kind}" if kind else "mylist"),
+                       state="set" if kind == only else "default") for kind, sid in MY_LIST_TABS]
+    shown = [t for t in saved if not only or t.media_type == only]
+    history = WatchHistory(paths.profile_dir())
+    started = {(r["media_type"], r["tmdb_id"]): r for r in history.continue_watching()}
+    today = datetime.date.today()
+    out = []
+    for title in _with_details(shown):
+        card = cards.title_card(title, text)
+        _tag_new(card, title, history, today)
+        row = started.get((title.media_type, title.tmdb_id))
+        if row and not row["watched"] and row["duration_s"]:
+            card.progress = str(int(100 * row["position_s"] / row["duration_s"]))
+        else:
+            card.progress = "0"
+        out.append(card)
+    out.sort(key=lambda c: c.tag != "new")  # stable: new episodes first, then the saved order
+    return Page(text(30415), out, False, text(30428), tabs=tabs)
+
+
+def _days(date, today):
+    import datetime
+    try:
+        return (datetime.date.fromisoformat(date) - today).days
+    except (TypeError, ValueError):
+        return None
+
+
+def _tag_new(card, title, history, today):
+    """NEW: the last aired episode came out this week and is not watched. UPCOMING: the next one airs this week."""
+    if title.is_movie:
+        return
+    last, nxt = title.last_aired, title.next_air
+    if last and len(last) > 2:
+        ago = _days(last[2], today)
+        state = history.states(title.media_type, title.tmdb_id).get((last[0], last[1]))
+        if ago is not None and -cards.NEW_DAYS <= ago <= 0 and not (state and state[2]):
+            card.tag, card.tag_label = "new", ui.string(cards.TAG_STRINGS["new"])
+            card.news = ui.string(30544) % (last[0], last[1])
+            return
+    if nxt and len(nxt) > 2:
+        ahead = _days(nxt[2], today)
+        if ahead is not None and 0 < ahead <= cards.NEW_DAYS:
+            card.tag, card.tag_label = "upcoming", ui.string(cards.TAG_STRINGS["upcoming"])
 
 
 def _continue_cards(network):

@@ -400,3 +400,16 @@ def test_peek_is_one_line_of_details():
     text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
     assert "$INFO[Container(400).ListItem.Property(meta_line)]" in text
     assert "$INFO[Container(400).ListItem.Property(kind_label)]" not in text
+
+
+def test_my_list_tabs_and_poster_tags():
+    """Board 8: tabs (413) beside the title, Down to the grid; posters carry the tag pill and a progress bar."""
+    root = _app_root()
+    tabs = next(c for c in root.iter("control") if c.get("id") == "413")
+    assert tabs.get("type") == "list" and tabs.findtext("ondown") == "400" and tabs.findtext("onleft") == "100"
+    grid = next(c for c in root.iter("control") if c.get("id") == "400")
+    assert any(e.text == "413" and "grid_tabs" in (e.get("condition") or "") for e in grid.findall("onup"))
+    card = ET.tostring(grid.find("itemlayout"), encoding="unicode")
+    assert "ListItem.Property(tag_label)" in card and "ListItem.Property(progress)" in card
+    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
+    assert "Property(news)" in text

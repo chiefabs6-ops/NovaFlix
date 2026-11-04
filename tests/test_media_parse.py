@@ -33,7 +33,7 @@ def test_tv_details_parse():
     assert (first.name, first.episode_count, first.air_date) == (raw_first["name"], raw_first["episode_count"],
                                                                 raw_first["air_date"])
     last = raw["last_episode_to_air"]
-    assert t.last_aired == (last["season_number"], last["episode_number"])
+    assert t.last_aired == (last["season_number"], last["episode_number"], last["air_date"])
     assert t.runtime_min is None  # episode_run_time is [] for this show
 
 

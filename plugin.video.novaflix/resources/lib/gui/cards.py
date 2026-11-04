@@ -51,6 +51,8 @@ class Card:
     avail_text: str = ""   # title page episodes: the saved availability in words
     size: str = ""         # chips: width class s / m / l / xl
     state: str = ""        # chips: default / set / reset
+    progress: str = ""     # posters: "0"-"100" of a started film or episode (a bar on the card)
+    news: str = ""         # My List: "New episode · S2 E5" in front of the details
 
 
 def clock(seconds):

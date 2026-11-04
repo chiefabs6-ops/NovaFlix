@@ -61,7 +61,7 @@ class Title:
     imdb_id: Optional[str] = None
     seasons: List[SeasonRef] = field(default_factory=list)  # TV: 1..N, then specials (0)
     next_air: Optional[tuple] = None     # TV: (season, episode, "YYYY-MM-DD")
-    last_aired: Optional[tuple] = None   # TV: (season, episode)
+    last_aired: Optional[tuple] = None   # TV: (season, episode, air date or None); older saves lack the date
     collection: Optional[tuple] = None   # movie: (collection id, name)
     original_language: Optional[str] = None  # TMDB code, e.g. "en", "ko"
     logo: Optional[str] = None           # title logo image (details only), shown in place of the title text
@@ -173,6 +173,8 @@ def title_from(data, media_type=None, genre_names=None):
     runtime = data.get("runtime") if movie else next(iter(data.get("episode_run_time") or []), None)
     nxt = _numbers(data.get("next_episode_to_air"), "season_number", "episode_number")
     last = _numbers(data.get("last_episode_to_air"), "season_number", "episode_number")
+    if last:
+        last = last + (data["last_episode_to_air"].get("air_date"),)
     collection = data.get("belongs_to_collection") or {}
     return Title(
         media_type=media_type,

@@ -568,3 +568,25 @@ def test_search_page_gets_wide_tiles(app):
     assert w.properties["grid_tiles"] == "wide"
     select_sidebar(app, "trending")
     assert w.properties["grid_tiles"] == ""
+
+
+def test_my_list_tab_swaps_the_list_and_back_still_leaves_it(app):
+    select_sidebar(app, "mylist")
+    app.run(("swap", "mylist:tv"))
+    assert app.stack == ["mylist:tv"] and app.calls[-1] == ("mylist:tv", 1)
+    app.window.onAction(xbmcgui.Action(92))
+    assert app.view == "home" and app.stack == []
+
+
+def test_grid_tabs_fill_from_the_page(app, monkeypatch):
+    from resources.lib.gui import cards, lists
+    tabs = [cards.Card(label="All · 2", kind="chip", action=("swap", "mylist"), state="set"),
+            cards.Card(label="Films · 1", kind="chip", action=("swap", "mylist:movie"), state="default")]
+    monkeypatch.setattr(lists, "load", lambda key, page=1, chips=True: lists.Page(
+        "My List", [cards.Card(label="A", action=("title", "movie", 1))], tabs=tabs))
+    select_sidebar(app, "mylist")
+    assert [i.getLabel() for i in app.window.getControl(ids.GRID_TABS).items] == ["All · 2", "Films · 1"]
+    assert app.window.properties["grid_tabs"] == "true"
+    app.window.getControl(ids.GRID_TABS).selectItem(1)
+    app.window.onClick(ids.GRID_TABS)
+    assert app.stack == ["mylist:movie"]

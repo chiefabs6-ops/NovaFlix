@@ -29,7 +29,7 @@ def to_listitem(card):
     item.setProperty("has_wide", "true" if card.wide and not icon else "")
     for key in ("plot", "year", "rating", "genres", "kind_label", "badge", "details"):
         item.setProperty(key, getattr(card, key))
-    for key in ("meta_line", "ep_heading", "ep_title", "avail_text", "size", "state"):
+    for key in ("meta_line", "ep_heading", "ep_title", "avail_text", "size", "state", "progress", "news"):
         item.setProperty(key, getattr(card, key))
     item.setProperty("tag", card.tag)
     item.setProperty("tag_label", card.tag_label)

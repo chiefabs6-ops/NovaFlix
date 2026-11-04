@@ -18,6 +18,7 @@ GRIDS = (GRID, GRID_TILES)
 GRID_EMPTY_ACTION = 410  # "Browse Trending Now" on an empty personal list
 GENRE_TAB_FILMS = 411    # Genres: Films / Shows tabs
 GENRE_TAB_SHOWS = 412
+GRID_TABS = 413          # My List: All / Films / Shows
 GRID_CHIPS = 420         # Explore lists: Sort / Genre / Year / Rating chips above the grid
 RELATED_ROWS = (800, 810, 820, 830, 840, 850)
 SHOW_PLAY = 500
@@ -51,6 +52,6 @@ WINDOW_IDS = {
     "novaflix-menu.xml": [MENU_LIST],
     "novaflix-show.xml": [SHOW_PLAY, SHOW_FAVOURITE, SHOW_RELATED, SHOW_SEASON, SHOW_EPISODES, SHOW_PLOT],
     "novaflix-app.xml": [SIDEBAR, SIDEBAR_SETTINGS, MENU_GROUP, HERO_PLAY, HERO_INFO, HERO_PLOT, HERO_DOTS, *HOME_ROWS, HOME_RETRY, GRID, GRID_TILES, GRID_EMPTY_ACTION,
-                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS,
+                         GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, GRID_TABS,
                          *RELATED_ROWS],
 }
