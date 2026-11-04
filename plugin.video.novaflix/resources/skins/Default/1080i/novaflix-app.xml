@@ -273,28 +273,120 @@
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>150</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(400).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>250</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(400).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(400).ListItem.Property(rating)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(400).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(400).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(400).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(400).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(400).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(400).ListItem.Property(genres)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,72" time="0" condition="!String.IsEmpty(Window.Property(grid_chips))">Conditional</animation>
+<control type="label"><left>184</left><top>150</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(400).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>230</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(400).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>278</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(400).ListItem.Property(plot)]</label></control>
 </control>
 </control>
-<control type="textbox"><left>184</left><top>328</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(400).ListItem.Property(plot)]</label></control>
+<control type="label"><left>184</left><top>46</top><width>1500</width><height>64</height><font>font45_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(grid_title)]</label></control>
+<control type="list" id="420"><left>168</left><top>110</top><width>1736</width><height>80</height>
+<orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>
+<ondown>400</ondown><onleft>100</onleft>
+<itemlayout width="142" height="80" condition="String.IsEqual(ListItem.Property(state),reset)">
+<control type="group"><left>16</left><top>14</top><width>130</width><height>52</height>
+<control type="image"><left>0</left><top>0</top><width>130</width><height>52</height><texture border="26" colordiffuse="FF8F98A4">av-pill52-line.png</texture><visible>!false</visible></control>
+<control type="label"><left>0</left><top>0</top><width>130</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><visible>!false</visible></control>
 </control>
-<control type="label"><left>184</left><top>52</top><width>1500</width><height>64</height><font>font45_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(grid_title)]</label></control>
+</itemlayout>
+<focusedlayout width="142" height="80" condition="String.IsEqual(ListItem.Property(state),reset)">
+<control type="group"><left>16</left><top>14</top><width>130</width><height>52</height>
+<control type="image"><left>-5</left><top>-5</top><width>140</width><height>62</height><texture border="31" colordiffuse="FF00A6D6">av-pill62-ring.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>130</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>130</width><height>52</height><texture border="26" colordiffuse="FF8F98A4">av-pill52-line.png</texture><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>130</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>0</left><top>0</top><width>130</width><height>52</height><font>font10</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label><visible>Control.HasFocus(420)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="202" height="80" condition="String.IsEqual(ListItem.Property(size),s)">
+<control type="group"><left>16</left><top>14</top><width>190</width><height>52</height>
+<control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>122</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>122</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>148</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="202" height="80" condition="String.IsEqual(ListItem.Property(size),s)">
+<control type="group"><left>16</left><top>14</top><width>190</width><height>52</height>
+<control type="image"><left>-5</left><top>-5</top><width>200</width><height>62</height><texture border="31" colordiffuse="FF00A6D6">av-pill62-ring.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>122</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>122</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>148</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>122</width><height>52</height><font>font10</font><textcolor>FF05070A</textcolor><aligny>center</aligny><label>[COLOR FF1E2630]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>148</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FF05070A">av-icon-expand_more.png</texture><visible>Control.HasFocus(420)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="252" height="80" condition="String.IsEqual(ListItem.Property(size),m)">
+<control type="group"><left>16</left><top>14</top><width>240</width><height>52</height>
+<control type="image"><left>0</left><top>0</top><width>240</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>240</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>172</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>172</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>198</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="252" height="80" condition="String.IsEqual(ListItem.Property(size),m)">
+<control type="group"><left>16</left><top>14</top><width>240</width><height>52</height>
+<control type="image"><left>-5</left><top>-5</top><width>250</width><height>62</height><texture border="31" colordiffuse="FF00A6D6">av-pill62-ring.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>240</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>240</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>240</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>172</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>172</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>198</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>172</width><height>52</height><font>font10</font><textcolor>FF05070A</textcolor><aligny>center</aligny><label>[COLOR FF1E2630]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>198</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FF05070A">av-icon-expand_more.png</texture><visible>Control.HasFocus(420)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="312" height="80" condition="String.IsEqual(ListItem.Property(size),l)">
+<control type="group"><left>16</left><top>14</top><width>300</width><height>52</height>
+<control type="image"><left>0</left><top>0</top><width>300</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>300</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>232</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>232</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>258</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="312" height="80" condition="String.IsEqual(ListItem.Property(size),l)">
+<control type="group"><left>16</left><top>14</top><width>300</width><height>52</height>
+<control type="image"><left>-5</left><top>-5</top><width>310</width><height>62</height><texture border="31" colordiffuse="FF00A6D6">av-pill62-ring.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>300</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>300</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>300</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>232</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>232</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>258</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>232</width><height>52</height><font>font10</font><textcolor>FF05070A</textcolor><aligny>center</aligny><label>[COLOR FF1E2630]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>258</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FF05070A">av-icon-expand_more.png</texture><visible>Control.HasFocus(420)</visible></control>
+</control>
+</focusedlayout>
+<itemlayout width="392" height="80" condition="String.IsEqual(ListItem.Property(size),xl)">
+<control type="group"><left>16</left><top>14</top><width>380</width><height>52</height>
+<control type="image"><left>0</left><top>0</top><width>380</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>380</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>312</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>312</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!false + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>338</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!false</visible></control>
+</control>
+</itemlayout>
+<focusedlayout width="392" height="80" condition="String.IsEqual(ListItem.Property(size),xl)">
+<control type="group"><left>16</left><top>14</top><width>380</width><height>52</height>
+<control type="image"><left>-5</left><top>-5</top><width>390</width><height>62</height><texture border="31" colordiffuse="FF00A6D6">av-pill62-ring.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>380</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>380</width><height>52</height><texture border="26" colordiffuse="FF1E2630">av-pill52.png</texture><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>0</left><top>0</top><width>380</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>312</width><height>52</height><font>font10</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>312</width><height>52</height><font>font10</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[COLOR FF8F98A4]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>!Control.HasFocus(420) + !String.IsEqual(ListItem.Property(state),set)</visible></control>
+<control type="image"><left>338</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FFD3D8DF">av-icon-expand_more.png</texture><visible>!Control.HasFocus(420)</visible></control>
+<control type="label"><left>22</left><top>0</top><width>312</width><height>52</height><font>font10</font><textcolor>FF05070A</textcolor><aligny>center</aligny><label>[COLOR FF1E2630]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]</label><visible>Control.HasFocus(420)</visible></control>
+<control type="image"><left>338</left><top>16</top><width>20</width><height>20</height><texture colordiffuse="FF05070A">av-icon-expand_more.png</texture><visible>Control.HasFocus(420)</visible></control>
+</control>
+</focusedlayout>
+<visible>!String.IsEmpty(Window.Property(grid_chips))</visible></control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>140</height><visible>!String.IsEmpty(Window.Property(grid_genre_tab))</visible>
 <control type="group"><left>1460</left><top>60</top><width>160</width><height>56</height><animation effect="zoom" start="100" end="105" time="150" center="auto" condition="Control.HasFocus(411)" reversible="true">Conditional</animation>
 <control type="image"><left>-5</left><top>-5</top><width>170</width><height>66</height><texture border="33" colordiffuse="FF00A6D6">av-pill66-ring.png</texture><visible>Control.HasFocus(411)</visible></control>
@@ -315,7 +407,7 @@
 </control>
 <control type="panel" id="400"><left>166</left><top>440</top><width>1754</width><height>612</height>
 <orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>
-<onleft>100</onleft>
+<onleft>100</onleft><onup condition="!String.IsEmpty(Window.Property(grid_chips))">420</onup>
 <itemlayout width="202" height="306">
 <control type="group"><left>18</left><top>16</top><width>180</width><height>270</height>
 <control type="image"><left>0</left><top>0</top><width>180</width><height>270</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
@@ -450,156 +542,66 @@
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(800).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(800).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(800).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(800).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(800).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(800).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(800).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(800).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(800).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(800).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(800).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(800).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(800).ListItem.Property(plot)]</label></control>
 </control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Control.HasFocus(810)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(810).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(810).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(810).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(810).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(810).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(810).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(810).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(810).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(810).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(810).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(810).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(810).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(810).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(810).ListItem.Property(plot)]</label></control>
 </control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Control.HasFocus(820)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(820).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(820).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(820).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(820).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(820).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(820).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(820).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(820).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(820).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(820).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(820).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(820).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(820).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(820).ListItem.Property(plot)]</label></control>
 </control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Control.HasFocus(830)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(830).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(830).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(830).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(830).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(830).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(830).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(830).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(830).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(830).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(830).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(830).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(830).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(830).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(830).ListItem.Property(plot)]</label></control>
 </control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Control.HasFocus(840)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(840).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(840).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(840).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(840).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(840).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(840).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(840).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(840).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(840).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(840).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(840).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(840).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(840).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(840).ListItem.Property(plot)]</label></control>
 </control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Control.HasFocus(850)</visible>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture background="true">$INFO[Container(850).ListItem.Art(fanart)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-vignette.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-hero.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>av-shade-bottom.png</texture></control>
-<control type="label"><left>184</left><top>140</top><width>1300</width><height>90</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(850).ListItem.Label]</label></control>
-<control type="grouplist"><left>184</left><top>240</top><width>1200</width><height>64</height><orientation>horizontal</orientation><itemgap>30</itemgap><usecontrolwidth>true</usecontrolwidth>
-<control type="group"><left>0</left><top>0</top><width>110</width><height>64</height><visible>!String.IsEmpty(Container(850).ListItem.Property(rating))</visible>
-<control type="label"><left>0</left><top>0</top><width>110</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30510]</label></control>
-<control type="label"><left>0</left><top>26</top><width>110</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(850).ListItem.Property(rating)]</label></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height>
+<control type="label"><left>184</left><top>140</top><width>1300</width><height>76</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Container(850).ListItem.Label]</label></control>
+<control type="label"><left>184</left><top>220</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(850).ListItem.Property(meta_line)]</label></control>
+<control type="textbox"><left>184</left><top>268</top><width>1000</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(850).ListItem.Property(plot)]</label></control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>100</width><height>64</height><visible>!String.IsEmpty(Container(850).ListItem.Property(year))</visible>
-<control type="label"><left>0</left><top>0</top><width>100</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30511]</label></control>
-<control type="label"><left>0</left><top>26</top><width>100</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(850).ListItem.Property(year)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>140</width><height>64</height><visible>!String.IsEmpty(Container(850).ListItem.Property(kind_label))</visible>
-<control type="label"><left>0</left><top>0</top><width>140</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30512]</label></control>
-<control type="label"><left>0</left><top>26</top><width>140</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(850).ListItem.Property(kind_label)]</label></control>
-</control>
-<control type="group"><left>0</left><top>0</top><width>420</width><height>64</height><visible>!String.IsEmpty(Container(850).ListItem.Property(genres))</visible>
-<control type="label"><left>0</left><top>0</top><width>420</width><height>24</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>top</aligny><label>$ADDON[plugin.video.novaflix 30513]</label></control>
-<control type="label"><left>0</left><top>26</top><width>420</width><height>38</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>top</aligny><label>$INFO[Container(850).ListItem.Property(genres)]</label></control>
-</control>
-</control>
-<control type="textbox"><left>184</left><top>318</top><width>720</width><height>76</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(850).ListItem.Property(plot)]</label></control>
 </control>
 <control type="label"><left>184</left><top>52</top><width>1500</width><height>64</height><font>font45_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(related_title)]</label></control>
 <control type="label"><left>184</left><top>116</top><width>1500</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(related_notice)]</label></control>

@@ -223,30 +223,46 @@ def test_continue_uses_saved_availability(monkeypatch):
     assert card.avail == "available" and card.label2 == "S2 E1 · Available"
 
 
-def test_popular_list_starts_with_filter_and_sort():
+def chip_rows(page):
+    return [(c.label, c.label2, c.state) for c in page.chips]
+
+
+def test_browse_page_has_chips_not_a_tile():
     n = net()
     page = lists.load("popular_movies")
-    tile = page.cards[0]
-    assert tile.kind == "tile" and tile.label == "Filter & sort" and tile.action == ("filter", "popular_movies", "")
-    assert tile.label2 == "Sort, genre, year, rating"
+    assert all(c.action[0] != "filter" for c in page.cards) and page.cards[0].action[0] == "title"
+    assert chip_rows(page) == [("Sort", "Newest first", "default"), ("Genre", "Any", "default"),
+                               ("Year", "Any", "default"), ("Rating", "Any", "default")]
+    assert [c.action for c in page.chips][0] == ("chip", "popular_movies", "", "sort")
     url = next(url for _, url, _ in n.calls if "/3/discover/movie" in url)
     assert "sort_by=primary_release_date.desc" in url and "primary_release_date.lte=" in url  # newest released first
     assert page.title == "Popular movies"
-    assert not lists.load("popular_movies", 2).cards[0].kind == "tile"  # first page only
+    assert lists.load("popular_movies", 2).chips == []  # first page only
 
 
-def test_filtered_list_comes_from_discover():
+def test_chips_show_the_choices_made_and_reset():
     n = net()
     page = lists.load("popular_movies:sort=popular;genre=28;year=2020s;rating=7")
     url = next(url for _, url, _ in n.calls if "/3/discover/movie" in url)
     for part in ("sort_by=popularity.desc", "with_genres=28", "primary_release_date.gte=2020-01-01",
                  "vote_average.gte=7"):
         assert part in url
-    sorted_by = lists.ui.string(lists.SORT_STRINGS["popular"])
-    assert page.title == f"Popular movies · Action · 2020s · Rated 7+ · {sorted_by}"
-    assert page.cards[0].label2 == f"Action · 2020s · Rated 7+ · {sorted_by}"
-    assert page.cards[0].action == ("filter", "popular_movies", "sort=popular;genre=28;year=2020s;rating=7")
-    assert len(page.cards) > 1 and page.cards[1].action[0] == "title"
+    assert page.title == "Popular movies"
+    assert chip_rows(page) == [("Sort", "Most popular", "set"), ("Genre", "Action", "set"), ("Year", "2020s", "set"),
+                               ("Rating", "Rated 7+", "set"), ("Reset", "", "reset")]
+    assert page.chips[-1].action == ("chip", "popular_movies", "sort=popular;genre=28;year=2020s;rating=7", "reset")
+
+
+def test_chip_size_class():
+    assert [lists.chip_size(label, value) for label, value in
+            (("Year", "Any"), ("Genre", "Comedy"), ("Sort", "Newest first"), ("Genre", "Science Fiction"),
+             ("Reset", ""))] == ["s", "m", "l", "xl", "s"]
+
+
+def test_grid_cards_carry_one_line_details():
+    net()
+    card = lists.load("popular_movies").cards[0]
+    assert card.meta_line.startswith("★ ") or card.meta_line[:4].isdigit()
 
 
 def test_home_rows_have_no_filter_tile():

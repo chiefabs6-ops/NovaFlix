@@ -1033,3 +1033,7 @@ msgstr ""
 msgctxt "#30539"
 msgid "%d h %02d min"
 msgstr ""
+
+msgctxt "#30540"
+msgid "Reset"
+msgstr ""

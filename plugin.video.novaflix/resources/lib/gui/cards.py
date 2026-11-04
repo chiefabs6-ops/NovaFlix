@@ -49,6 +49,8 @@ class Card:
     ep_heading: str = ""   # title page episodes: "S1 · E2"
     ep_title: str = ""
     avail_text: str = ""   # title page episodes: the saved availability in words
+    size: str = ""         # chips: width class s / m / l / xl
+    state: str = ""        # chips: default / set / reset
 
 
 def clock(seconds):
@@ -147,6 +149,7 @@ def title_card(title, text=None):
     card.genres = ", ".join(title.genres[:2])
     if text:
         card.kind_label = text(30429) if title.is_movie else text(30430)
+        card.meta_line = title_meta_line(title, text)
     return card
 
 

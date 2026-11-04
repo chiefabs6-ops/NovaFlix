@@ -435,40 +435,50 @@ def test_search_action_searches_again(app):
     assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&refresh=1)"
 
 
-def test_filter_tile_changes_the_list_and_back_still_leaves_it(app, monkeypatch):
+def test_chip_changes_the_list_and_back_still_leaves_it(app, monkeypatch):
     from resources.lib.gui import actions
     asked = []
-    monkeypatch.setattr(actions, "choose_filter", lambda name, encoded: asked.append((name, encoded))
-                        or "popular_movies:sort=newest")
+    monkeypatch.setattr(actions, "choose_filter_part", lambda name, encoded, part: asked.append((name, encoded, part))
+                        or "popular_movies:sort=popular")
     select_sidebar(app, "popular_movies")
-    app.run(("filter", "popular_movies", ""))
-    assert asked == [("popular_movies", "")]
-    assert app.stack == ["popular_movies:sort=newest"] and app.calls[-1] == ("popular_movies:sort=newest", 1)
+    app.run(("chip", "popular_movies", "", "sort"))
+    assert asked == [("popular_movies", "", "sort")]
+    assert app.stack == ["popular_movies:sort=popular"] and app.calls[-1] == ("popular_movies:sort=popular", 1)
     app.window.onAction(xbmcgui.Action(92))
     assert app.view == "home" and app.stack == []
 
 
-def test_filter_menu_picks_a_genre(monkeypatch):
+def test_chip_opens_only_its_own_choice(monkeypatch):
     from resources.lib.gui import actions
     monkeypatch.setattr(actions.Library, "genres", lambda self, media_type: [(28, "Action"), (18, "Drama")])
-    picks = iter([1, 2])  # "Genre: Any" row, then "Drama" (after "Any", "Action")
     shown = []
 
     def script(w):
         shown.append([i.getLabel() for i in w.entries])
-        w.getControl(ids.MENU_LIST).selectItem(next(picks))
+        w.getControl(ids.MENU_LIST).selectItem(2)  # "Drama" (after "Any", "Action")
         w.onClick(ids.MENU_LIST)
-    xbmcgui.modal_scripts.extend([script, script])
-    assert actions.choose_filter("top_tv", "sort=newest") == "top_tv:sort=newest;genre=18"
-    assert shown[0] == ["Sort: Newest first", "Genre: Any", "Year: Any", "Rating: Any", "Clear filters"]
-    assert shown[1] == ["Any", "Action", "Drama"]
+    xbmcgui.modal_scripts.append(script)
+    assert actions.choose_filter_part("top_tv", "sort=popular", "genre") == "top_tv:sort=popular;genre=18"
+    assert shown == [["Any", "Action", "Drama"]]
 
 
-def test_filter_menu_back_changes_nothing(monkeypatch):
+def test_sort_chip_and_reset(monkeypatch):
+    from resources.lib.gui import actions
+    monkeypatch.setattr(actions.Library, "genres", lambda self, media_type: [])
+
+    def pick_popular(w):
+        w.getControl(ids.MENU_LIST).selectItem(0)  # "Most popular"
+        w.onClick(ids.MENU_LIST)
+    xbmcgui.modal_scripts.append(pick_popular)
+    assert actions.choose_filter_part("popular_movies", "", "sort") == "popular_movies:sort=popular"
+    assert actions.choose_filter_part("popular_movies", "sort=popular;genre=28", "reset") == "popular_movies"
+
+
+def test_chip_menu_back_changes_nothing(monkeypatch):
     from resources.lib.gui import actions
     monkeypatch.setattr(actions.Library, "genres", lambda self, media_type: [(28, "Action")])
     xbmcgui.modal_scripts.append(lambda w: w.onAction(xbmcgui.Action(92)))
-    assert actions.choose_filter("popular_movies", "") is None
+    assert actions.choose_filter_part("popular_movies", "", "genre") is None
 
 
 def test_back_from_the_open_menu_returns_to_the_view(app):

@@ -380,3 +380,23 @@ def test_title_episode_focus_block_shows_only_with_episodes_focused():
     assert plot.findtext("visible") == "!Control.HasFocus(510)"
     assert "$INFO[Window.Property(meta_line)]" in text and "Window.Property(avail_line)" not in text
     assert "$INFO[Container(510).ListItem.Art(fanart)]" in text
+
+
+def test_explore_chips_sit_between_the_title_and_the_grid():
+    """Board 5: chips (420) under the grid title; Down to the grid, Up from the grid back to them."""
+    root = _app_root()
+    chips = next(c for c in root.iter("control") if c.get("id") == "420")
+    assert chips.get("type") == "list" and chips.findtext("orientation") == "horizontal"
+    assert chips.findtext("ondown") == "400" and chips.findtext("onleft") == "100" and chips.find("onup") is None
+    grid = next(c for c in root.iter("control") if c.get("id") == "400")
+    assert any(e.text == "420" and "grid_chips" in (e.get("condition") or "") for e in grid.findall("onup"))
+    widths = sorted(int(l.get("width")) for l in chips.findall("itemlayout"))
+    assert widths == [142, 202, 252, 312, 392]
+    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
+    assert "av-pill62-ring.png" in text and "av-pill52-line.png" in text
+
+
+def test_peek_is_one_line_of_details():
+    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
+    assert "$INFO[Container(400).ListItem.Property(meta_line)]" in text
+    assert "$INFO[Container(400).ListItem.Property(kind_label)]" not in text

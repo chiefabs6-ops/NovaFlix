@@ -37,6 +37,7 @@ class Page:
     more: bool = False
     empty: str = ""
     titles: list = field(default_factory=list)   # raw Titles of title lists (the Home hero uses Trending's)
+    chips: list = field(default_factory=list)    # Explore lists: Sort / Genre / Year / Rating (/ Reset) chips
 
 
 @dataclass
@@ -58,11 +59,11 @@ def _titles_page(title, titles, more):
     return Page(title, [cards.title_card(t, ui.string) for t in titles], more, ui.string(30039), titles)
 
 
-def load(key, page=1):
+def load(key, page=1, chips=True):
     text = ui.string
     name, _, arg = key.partition(":")
     if name in browse.LISTS:
-        return _browse_page(name, browse.parse(arg), page)
+        return _browse_page(name, browse.parse(arg), page, chips)
     if name in LISTS:
         titles, more = _library().list(name, page)
         return _titles_page(text(TITLES[name]), titles, more)
@@ -109,29 +110,36 @@ def year_label(year):
     return {"this_year": ui.string(30493), "older": ui.string(30494)}.get(year, year)
 
 
-def filter_summary(name, filters, genre_names):
-    """"Action · 2020s · Rated 7+ · Most popular": the choices made, the default order left out."""
-    parts = [genre_names.get(filters.genre, "?") if filters.genre else None,
-             year_label(filters.year) if filters.year else None,
-             ui.string(30495) % filters.rating if filters.rating else None,
-             ui.string(SORT_STRINGS[filters.sort]) if filters.sort else None]
-    return " · ".join(p for p in parts if p)
+def chip_size(label, value):
+    """Width class of a chip from its words (the layouts draw four widths)."""
+    n = len(label) + len(value)
+    return "s" if n <= 9 else "m" if n <= 14 else "l" if n <= 19 else "xl"
 
 
-def _browse_page(name, filters, page):
-    """A Popular / Top rated list, newest first unless another order is chosen, with a Filter & sort tile first."""
-    library = _library()
-    title = ui.string(TITLES[name])
-    titles, more = library.browse(name, filters, page)
-    summary = ""
+def filter_chips(name, filters, genre_names):
+    """Board 5: Sort, Genre, Year and Rating chips with their current choice, and Reset once one is made."""
+    text, any_ = ui.string, ui.string(30492)
+    encoded = browse.encode(filters)
+    parts = [("sort", 30482, text(SORT_STRINGS[browse.sort_of(name, filters)]), filters.sort),
+             ("genre", 30483, genre_names.get(filters.genre, any_) if filters.genre else any_, filters.genre),
+             ("year", 30484, year_label(filters.year) if filters.year else any_, filters.year),
+             ("rating", 30485, text(30495) % filters.rating if filters.rating else any_, filters.rating)]
+    out = [cards.Card(label=text(sid), label2=value, kind="chip", action=("chip", name, encoded, part),
+                      size=chip_size(text(sid), value), state="set" if chosen else "default")
+           for part, sid, value, chosen in parts]
     if filters.active:
-        summary = filter_summary(name, filters, dict(library.genres(browse.LISTS[name][0])))
-        title = f"{title} · {summary}"
-    result = _titles_page(title, titles, more)
-    if page == 1:
-        tile = cards.tile(ui.string(30480), ("filter", name, browse.encode(filters)), icon="format_list_bulleted")
-        tile.label2 = summary or ui.string(30481)
-        result.cards.insert(0, tile)
+        out.append(cards.Card(label=text(30540), kind="chip", action=("chip", name, encoded, "reset"),
+                              size="s", state="reset"))
+    return out
+
+
+def _browse_page(name, filters, page, chips=True):
+    """A Popular / Top rated list, newest first unless another order is chosen; chips above it on page 1."""
+    library = _library()
+    titles, more = library.browse(name, filters, page)
+    result = _titles_page(ui.string(TITLES[name]), titles, more)
+    if page == 1 and chips:
+        result.chips = filter_chips(name, filters, dict(library.genres(browse.LISTS[name][0])))
     return result
 
 
@@ -226,8 +234,7 @@ def hero_logos(titles):
 
 
 def home_row(key):
-    page = load(key)
-    page.cards = [c for c in page.cards if not (c.action and c.action[0] == "filter")]  # grid only
+    page = load(key, chips=False)  # the chips belong to the grid
     if len(page.cards) > ROW_LIMIT or page.more:
         grid_key = "continue" if key == "continue:local" else key
         page.cards = page.cards[:ROW_LIMIT] + [cards.more_card(grid_key, ui.string)]

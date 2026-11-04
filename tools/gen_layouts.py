@@ -474,8 +474,8 @@ PEEK_FIELDS = [(_addon(30510), "rating", 110), (_addon(30511), "year", 100), (_a
                (_addon(30513), "genres", 420)]
 
 
-def peek(container, top=150):
-    """The focused card's picture, title, labelled details and plot above a grid or rows."""
+def peek(container, top=150, text_extra=""):
+    """The focused card's picture, title, one line of details and two lines of plot above a grid or rows."""
     item = f"Container({container}).ListItem"
     return lines(
         # the whole screen, faded like Home's hero, so no edge shows behind the posters
@@ -485,11 +485,62 @@ def peek(container, top=150):
         img(0, 0, 1920, 1080, "av-vignette.png"),
         img(0, 0, 1920, 1080, "av-shade-hero.png"),
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
-        lbl(X, top, 1300, 90, "font52_title", INK, f"$INFO[{item}.Label]"),
-        labelled_fields(top + 100, PEEK_FIELDS, source=item + ".Property({})"),
-        f'<control type="textbox"><left>{X}</left><top>{top + 178}</top><width>720</width><height>76</height>'
-        f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[{item}.Property(plot)]</label></control>',
+        group(0, 0, 1920, 1080, lines(
+            lbl(X, top, 1300, 76, "font52_title", INK, f"$INFO[{item}.Label]"),
+            lbl(X, top + 80, 1500, 40, "font12", INK2, f"$INFO[{item}.Property(meta_line)]"),
+            f'<control type="textbox"><left>{X}</left><top>{top + 128}</top><width>1000</width><height>70</height>'
+            f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[{item}.Property(plot)]</label></control>',
+        ), extra=text_extra),
     )
+
+
+CHIPS_ON = "!String.IsEmpty(Window.Property(grid_chips))"
+CHIP_WIDTHS = (("reset", 130), ("s", 190), ("m", 240), ("l", 300), ("xl", 380))
+
+
+def _chip(width, focused, reset):
+    """Board 5: one Explore chip. Grey part name, then the choice in bold, then a chevron; Reset is an outline."""
+    me = "Control.HasFocus(420)" if focused else "false"
+    is_set = "String.IsEqual(ListItem.Property(state),set)"
+    parts = []
+    if focused:
+        parts.append(img(-5, -5, width + 10, 62, "av-pill62-ring.png", CYAN, border=31, visible=me))
+        parts.append(img(0, 0, width, 52, "av-pill52.png", INK, border=26, visible=me))
+    if reset:
+        parts.append(img(0, 0, width, 52, "av-pill52-line.png", INK3, border=26, visible=neg(me)))
+        parts.append(lbl(0, 0, width, 52, "font10", INK2, "[B]$INFO[ListItem.Label][/B]", align="center",
+                         visible=neg(me)))
+        if focused:
+            parts.append(lbl(0, 0, width, 52, "font10", GROUND, "[B]$INFO[ListItem.Label][/B]", align="center",
+                             visible=me))
+        return group(16, 14, width, 52, "\n".join(parts))
+    words = "[COLOR {}]$INFO[ListItem.Label][/COLOR]  [B]$INFO[ListItem.Label2][/B]"
+    parts += [img(0, 0, width, 52, "av-pill52.png", S3, border=26, visible=f"{neg(me)} + {is_set}"),
+              img(0, 0, width, 52, "av-pill52.png", S2, border=26, visible=f"{neg(me)} + !{is_set}"),
+              lbl(22, 0, width - 68, 52, "font10", INK, words.format(INK3), visible=f"{neg(me)} + {is_set}"),
+              lbl(22, 0, width - 68, 52, "font10", INK2, words.format(INK3), visible=f"{neg(me)} + !{is_set}"),
+              img(width - 42, 16, 20, 20, "av-icon-expand_more.png", INK2, visible=neg(me))]
+    if focused:
+        parts += [lbl(22, 0, width - 68, 52, "font10", GROUND, words.format(S3), visible=me),
+                  img(width - 42, 16, 20, 20, "av-icon-expand_more.png", GROUND, visible=me)]
+    return group(16, 14, width, 52, "\n".join(parts))
+
+
+def explore_chips():
+    layouts = []
+    for size, width in CHIP_WIDTHS:
+        cond = ("String.IsEqual(ListItem.Property(state),reset)" if size == "reset"
+                else f"String.IsEqual(ListItem.Property(size),{size})")
+        for tag, focused in (("itemlayout", False), ("focusedlayout", True)):
+            layouts.append(f'<{tag} width="{width + 12}" height="80" condition="{cond}">')
+            layouts.append(_chip(width, focused, size == "reset"))
+            layouts.append(f"</{tag}>")
+    return lines(
+        f'<control type="list" id="420"><left>{X - 16}</left><top>110</top><width>{1920 - X}</width><height>80</height>',
+        '<orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
+        "<ondown>400</ondown><onleft>100</onleft>",
+        *layouts,
+        f"<visible>{CHIPS_ON}</visible></control>")
 
 
 def genre_card(width, height, focused, cid=None):
@@ -576,7 +627,7 @@ def grid():
     panel = lines(
         f'<control type="panel" id="400"><left>{X - PAD}</left><top>440</top><width>{1920 - X + PAD}</width><height>612</height>',
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
-        "<onleft>100</onleft>",
+        f'<onleft>100</onleft><onup condition="{CHIPS_ON}">420</onup>',
         f'<itemlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, False, cid=400), "</itemlayout>",
         f'<focusedlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, True, cid=400), "</focusedlayout>",
         f"{_visible(neg(tiles_on))}</control>")
@@ -614,8 +665,12 @@ def grid():
     skeleton = lines(*[img(X + i * 202, 534, cw, ch, "av-r10.png", S2, border=10, extra=PULSE) for i in range(8)])
     return lines(
         group(0, 0, 1920, 1080, backdrop(SEARCH_ART), visible=WIDE_TILES),
-        group(0, 0, 1920, 1080, peek(400), visible=peek_on + " + Integer.IsGreater(Container(400).NumItems,0)"),
-        lbl(X, 52, 1500, 64, "font45_title", INK, "$INFO[Window.Property(grid_title)]"),
+        group(0, 0, 1920, 1080, peek(400, text_extra=(
+            '<animation effect="slide" start="0,0" end="0,72" time="0" '
+            f'condition="{CHIPS_ON}">Conditional</animation>')),
+            visible=peek_on + " + Integer.IsGreater(Container(400).NumItems,0)"),
+        lbl(X, 46, 1500, 64, "font45_title", INK, "$INFO[Window.Property(grid_title)]"),
+        explore_chips(),
         genre_tabs(),
         panel,
         tiles,

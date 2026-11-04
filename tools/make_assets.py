@@ -196,6 +196,9 @@ def main():
     save(rounded((88, 44), 22), "av-pill44.png")  # tab chips: a pill drawn at their own height
     save(outline((108, 54), 27, 3), "av-pill54-ring.png")  # focus ring 5 px outside a 44 px chip
     save(rounded((112, 56), 28), "av-pill56.png")  # Genres: Films / Shows tabs
+    save(rounded((104, 52), 26), "av-pill52.png")  # Explore chips and My List tabs
+    save(outline((124, 62), 31, 3), "av-pill62-ring.png")  # focus ring 5 px outside a 52 px chip
+    save(outline((104, 52), 26, 2), "av-pill52-line.png")  # the Reset chip: an outline only
     save(rounded((64, 32), 16), "av-pill32.png")  # small badges on posters  # focus ring 6 px outside a 66 px pill
     save(rounded((96, 96), 22), "av-r22.png")
     save(rounded((32, 6), 3), "av-bar.png")

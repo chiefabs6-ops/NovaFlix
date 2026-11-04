@@ -79,6 +79,8 @@ class GridView:
         self.page = 1
         self.more = False
         self.loading = False
+        self.chips = []
+        self.chip_focus = None  # the chip part to keep focus on after a chip changed the list
 
     def load(self, key):
         self.key, self.cards, self.page, self.more = key, [], 1, False
@@ -88,7 +90,10 @@ class GridView:
         w.setProperty("grid_panel", "tiles" if self.cid == ids.GRID_TILES else "")
         for control_id in ids.GRIDS:
             w.getControl(control_id).reset()
-        for prop in ("grid_title", "grid_empty", "grid_empty_hint", "grid_empty_action", "grid_empty_icon", "grid_peek"):
+        w.getControl(ids.GRID_CHIPS).reset()
+        self.chips = []
+        for prop in ("grid_title", "grid_empty", "grid_empty_hint", "grid_empty_action", "grid_empty_icon", "grid_peek",
+                     "grid_chips"):
             w.setProperty(prop, "")
         w.setProperty("grid_genre_tab", genre_tab(key))
         search_page = key == "search"
@@ -131,7 +136,11 @@ class GridView:
         if first:
             # the focused-title peek above the grid, only on pages of films and shows
             w.setProperty("grid_peek", "true" if any(c.kind_label for c in page.cards) else "")
-            if page.cards:
+            self._fill_chips(page.chips)
+            if self.chips and self.chip_focus:
+                w.setFocusId(ids.GRID_CHIPS)
+                self.chip_focus = None
+            elif page.cards:
                 w.setFocusId(self.cid)
             else:
                 self._show_empty(page)
@@ -176,6 +185,26 @@ class GridView:
     def selected(self):
         position = self.app.window.getControl(self.cid).getSelectedPosition()
         return self.cards[position] if 0 <= position < len(self.cards) else None
+
+    def _fill_chips(self, chips):
+        """Board 5: the chips above an Explore grid; after a chip changed the list, focus stays on that chip."""
+        w = self.app.window
+        self.chips = list(chips)
+        w.setProperty("grid_chips", "true" if chips else "")
+        if not chips:
+            self.chip_focus = None
+            return
+        control = w.getControl(ids.GRID_CHIPS)
+        control.addItems(items.to_listitems(self.chips))
+        parts = [c.action[3] for c in self.chips]
+        if self.chip_focus in parts:
+            control.selectItem(parts.index(self.chip_focus))
+        elif self.chip_focus == "reset":
+            control.selectItem(0)
+
+    def selected_chip(self):
+        position = self.app.window.getControl(ids.GRID_CHIPS).getSelectedPosition()
+        return self.chips[position] if 0 <= position < len(self.chips) else None
 
     def refresh(self):
         if self.key in ("continue", "mylist"):
@@ -375,6 +404,10 @@ class App:
             card = self.grid.selected()
             if card:
                 self.run(card.action)
+        elif control_id == ids.GRID_CHIPS:
+            chip = self.grid.selected_chip()
+            if chip:
+                self.run(chip.action)
 
     def run(self, action):
         kind = action[0] if action else "noop"
@@ -415,16 +448,16 @@ class App:
             self.grid.load(self.grid.key)
         elif kind == "plugin_play":
             actions.play_url(action[1])
-        elif kind == "filter":
+        elif kind == "chip":
             try:
-                key = actions.choose_filter(action[1], action[2])
+                key = actions.choose_filter_part(action[1], action[2], action[3])
             except errors.NovaFlixError as exc:
                 self.report(exc)
                 return
             if key:
-                # The same list with other choices: it replaces the list, so Back still leaves it.
                 if self.stack:
-                    self.stack[-1] = key
+                    self.stack[-1] = key  # the same list with other choices: Back still leaves it
+                self.grid.chip_focus = action[3]
                 self.grid.load(key)
 
     def settings_menu(self):
