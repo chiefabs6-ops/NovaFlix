@@ -430,9 +430,13 @@ def test_home_rows_mode_shows_a_peek_of_the_focused_card():
         assert peeks, rid
     assert "D905070A" not in text
     # the rows sit at fixed places in a plain group (a grouplist hid the next row and lost its place going up)
-    rows = next(c for c in root.iter("control") if c.get("type") == "group"
-                and any("Control.HasFocus(300) + " in (a.get("condition") or "") for a in c.findall("animation")))
-    ends = {a.get("condition"): a.get("end") for a in rows.findall("animation")}
+    # one slide per nested group (several conditional slides on one control drift and jump in Kodi)
+    slides = [g for g in root.iter("control") if g.get("type") == "group"
+              and any(a.get("effect") == "slide" and ("Container(300).NumItems" in (a.get("condition") or ""))
+                      for a in g.findall("animation"))]
+    assert all(len(g.findall("animation")) == 1 for g in slides) and len(slides) == 8
+    ends = {g.find("animation").get("condition"): g.find("animation").get("end") for g in slides}
+    rows = slides[-1]
     has = "Integer.IsGreater(Container(300).NumItems,0)"
     assert ends[f"Control.HasFocus(300) + {has}"] == "0,-226" and ends[f"Control.HasFocus(310) + {has}"] == "0,-566"
     assert ends[f"Control.HasFocus(310) + !{has}"] == "0,-236" and ends[f"!{has}"] == "0,-330"

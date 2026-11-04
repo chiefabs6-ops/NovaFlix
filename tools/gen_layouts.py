@@ -410,6 +410,9 @@ FOCUSED_ROW_TITLE_Y = 470
 
 
 def _rows_slides():
+    """One slide per wrapping group, each for one focus state. Several conditional slides on one control do
+    not add up in Kodi: the rows drifted and jumped (owner, 2026-11-04). Nested, each group moves on its own and
+    the moves add up; only one is on at a time, so going from one row to the next is one smooth glide."""
     out = [f'<animation effect="slide" start="0,0" end="0,-{ROW_TOPS[1] - ROW_TOPS[0]}" time="0" '
            f'condition="!{HAS_CONTINUE}">Conditional</animation>']
     for n, rid in enumerate(HOME_ROW_IDS):
@@ -418,9 +421,18 @@ def _rows_slides():
             if rid == 300 and shift:
                 continue  # no Continue Watching row to focus
             dy = FOCUSED_ROW_TITLE_Y - (title_y - shift)
-            out.append(f'<animation effect="slide" start="0,0" end="0,{dy}" time="260" tween="quadratic" '
-                       f'easing="out" condition="Control.HasFocus({rid}) + {has}" reversible="true">Conditional</animation>')
-    return "".join(out)
+            # linear: one row's slide plays backwards while the next one's plays forwards; with an easing the two
+            # curves differ and the rows jerked up then back (owner, 2026-11-04). Linear sums to one even glide.
+            out.append(f'<animation effect="slide" start="0,0" end="0,{dy}" time="240" tween="linear" '
+                       f'condition="Control.HasFocus({rid}) + {has}" reversible="true">Conditional</animation>')
+    return out
+
+
+def _nested(content, animations):
+    """content inside one full-screen group per animation, the first animation outermost."""
+    for animation in reversed(animations):
+        content = group(0, 0, 1920, 1080, content, extra=animation)
+    return content
 
 
 def _fade_above(rid):
@@ -524,7 +536,7 @@ def home():
         # The rows at fixed places (a grouplist only draws what fits inside it and keeps its own scroll, which
         # left the next row hidden and the rows out of place on the way back up). Without Continue Watching the
         # rows move up into its place; with a row focused its title lands at y 470 under the peek.
-        group(0, 0, 1920, 1080, rows, extra=_rows_slides()),
+        _nested(rows, _rows_slides()),
         '<!-- first load: the page\'s own shapes, softly pulsing -->',
         group(0, 0, 1920, 1080, skeleton, visible="String.IsEmpty(Window.Property(hero_title)) + "
                                                   "String.IsEmpty(Window.Property(offline))"),

@@ -125,7 +125,14 @@
 <control type="image"><left>0</left><top>0</top><width>8</width><height>8</height><texture colordiffuse="47FFFFFF">av-dot.png</texture><visible>!String.IsEqual(Window.Property(hero_index),4) + Integer.IsGreater(Window.Property(hero_count),4)</visible></control>
 </control>
 </control>
-<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-330" time="0" condition="!Integer.IsGreater(Container(300).NumItems,0)">Conditional</animation><animation effect="slide" start="0,0" end="0,-226" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(300) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-566" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(310) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-236" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(310) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-986" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(320) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-656" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(320) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-1406" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(330) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation><animation effect="slide" start="0,0" end="0,-1076" time="260" tween="quadratic" easing="out" condition="Control.HasFocus(330) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-330" time="0" condition="!Integer.IsGreater(Container(300).NumItems,0)">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-226" time="240" tween="linear" condition="Control.HasFocus(300) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-566" time="240" tween="linear" condition="Control.HasFocus(310) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-236" time="240" tween="linear" condition="Control.HasFocus(310) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-986" time="240" tween="linear" condition="Control.HasFocus(320) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-656" time="240" tween="linear" condition="Control.HasFocus(320) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-1406" time="240" tween="linear" condition="Control.HasFocus(330) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-1076" time="240" tween="linear" condition="Control.HasFocus(330) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
 <control type="group"><left>0</left><top>690</top><width>1920</width><height>330</height><animation effect="fade" start="100" end="0" time="200" condition="Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)" reversible="true">Conditional</animation><visible>Integer.IsGreater(Container(300).NumItems,0)</visible>
 <control type="label"><left>184</left><top>6</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_title)]</label></control>
 <control type="label"><left>184</left><top>50</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_status)]</label><visible>!String.IsEmpty(Window.Property(row0_status))</visible></control>
@@ -320,6 +327,13 @@
 <control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
 </control>
 </focusedlayout>
+</control>
+</control>
+</control>
+</control>
+</control>
+</control>
+</control>
 </control>
 </control>
 </control>
