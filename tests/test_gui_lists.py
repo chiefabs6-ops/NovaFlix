@@ -47,7 +47,9 @@ def net():
                                            ("top_tv", "tmdb/tv_top_rated.json", "tv"),
                                            ("airing_today", "tmdb/tv_airing_today.json", "tv")])
 def test_list_pages_hold_title_cards(key, path, kind):
-    net()
+    n = net()
+    if kind:  # Popular / Top rated lists come from /discover, newest first
+        n.routes.insert(0, (f"/3/discover/{kind}", None, fixture(path), 200))
     raw = fixture(path)
     page = lists.load(key)
     first = raw["results"][0]
@@ -60,7 +62,7 @@ def test_list_pages_hold_title_cards(key, path, kind):
 def test_home_row_caps_at_twenty_with_view_all(monkeypatch):
     from resources.lib.metadata.library import Library
     many = [media.Title(media_type="tv", tmdb_id=i, title=f"T{i}") for i in range(1, 31)]
-    monkeypatch.setattr(Library, "list", lambda self, name, page=1: (many, True))
+    monkeypatch.setattr(Library, "browse", lambda self, name, filters, page=1: (many, True))
     row = lists.home_row("popular_tv")
     assert len(row.cards) == 21 and row.cards[-1].kind == "more" and row.cards[-1].action == ("grid", "popular_tv")
 
@@ -75,7 +77,10 @@ def test_genres_page_per_media_type():
     assert shows.cards[0].action == ("grid", f"genre:tv:{tv_genres[0]['id']}")
     assert lists.load("genres:movie").cards[0].action == films.cards[0].action
     assert {c.kind for c in films.cards} == {"genre"}
+    n = net()
     genre = lists.load("genre:movie:28")
+    url = next(url for _, url, _ in n.calls if "/3/discover/movie" in url)
+    assert "with_genres=28" in url and "sort_by=primary_release_date.desc" in url  # newest first
     assert genre.title == "Action · Movies" and genre.cards and genre.cards[0].action[0] == "title"
 
 
@@ -224,20 +229,23 @@ def test_popular_list_starts_with_filter_and_sort():
     tile = page.cards[0]
     assert tile.kind == "tile" and tile.label == "Filter & sort" and tile.action == ("filter", "popular_movies", "")
     assert tile.label2 == "Sort, genre, year, rating"
-    assert any("/3/movie/popular" in url for _, url, _ in n.calls)
+    url = next(url for _, url, _ in n.calls if "/3/discover/movie" in url)
+    assert "sort_by=primary_release_date.desc" in url and "primary_release_date.lte=" in url  # newest released first
+    assert page.title == "Popular movies"
     assert not lists.load("popular_movies", 2).cards[0].kind == "tile"  # first page only
 
 
 def test_filtered_list_comes_from_discover():
     n = net()
-    page = lists.load("popular_movies:sort=newest;genre=28;year=2020s;rating=7")
+    page = lists.load("popular_movies:sort=popular;genre=28;year=2020s;rating=7")
     url = next(url for _, url, _ in n.calls if "/3/discover/movie" in url)
-    for part in ("sort_by=primary_release_date.desc", "with_genres=28", "primary_release_date.gte=2020-01-01",
+    for part in ("sort_by=popularity.desc", "with_genres=28", "primary_release_date.gte=2020-01-01",
                  "vote_average.gte=7"):
         assert part in url
-    assert page.title == "Popular movies · Action · 2020s · Rated 7+ · Newest first"
-    assert page.cards[0].label2 == "Action · 2020s · Rated 7+ · Newest first"
-    assert page.cards[0].action == ("filter", "popular_movies", "sort=newest;genre=28;year=2020s;rating=7")
+    sorted_by = lists.ui.string(lists.SORT_STRINGS["popular"])
+    assert page.title == f"Popular movies · Action · 2020s · Rated 7+ · {sorted_by}"
+    assert page.cards[0].label2 == f"Action · 2020s · Rated 7+ · {sorted_by}"
+    assert page.cards[0].action == ("filter", "popular_movies", "sort=popular;genre=28;year=2020s;rating=7")
     assert len(page.cards) > 1 and page.cards[1].action[0] == "title"
 
 

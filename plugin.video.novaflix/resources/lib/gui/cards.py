@@ -42,6 +42,8 @@ class Card:
     badge: str = ""        # source rows: quality chip (4K, 1080p, 720p, CAM)
     details: str = ""      # source rows: the details line without the status
     chips: tuple = ()      # tab rows: one label per tab, the open one first
+    tag: str = ""          # title page episodes: "next", "new" or "upcoming" (a pill on the card)
+    tag_label: str = ""
 
 
 def clock(seconds):
@@ -185,6 +187,35 @@ def title_episode_card(title, episode, state, text):
     return Card(label=label, label2=" · ".join(d for d in details if d), wide=episode.still or title.backdrop,
                 position=0.0 if watched else position, duration=duration, watched=watched, kind="episode",
                 action=("t_episode", title.tmdb_id, episode.season, episode.number))
+
+
+NEW_DAYS = 7  # an episode that aired this many days ago or less is New
+TAG_STRINGS = {"next": 30533, "new": 30534, "upcoming": 30535}
+
+
+def upcoming_episode_card(title, episode, text):
+    """The season's next announced episode: dimmed, tagged Upcoming, with its air date."""
+    label = f"{episode.number}. {episode.title}" if episode.title else text(30036) % episode.number
+    return Card(label=label, label2=text(30536) % episode.air_date, wide=episode.still or title.backdrop,
+                kind="episode", tag="upcoming", tag_label=text(30535),
+                action=("t_episode", title.tmdb_id, episode.season, episode.number))
+
+
+def episode_tag(episode, watched, next_number, today):
+    """"next" for the episode Play starts, "new" for an unwatched one aired in the last NEW_DAYS days, else ""."""
+    import datetime
+    if watched:
+        return ""
+    if episode.number == next_number:
+        return "next"
+    if episode.air_date:
+        try:
+            aired = datetime.date.fromisoformat(episode.air_date)
+        except ValueError:
+            return ""
+        if 0 <= (today - aired).days <= NEW_DAYS:
+            return "new"
+    return ""
 
 
 def title_movie_card(title, state, text):

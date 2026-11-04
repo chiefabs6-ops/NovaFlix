@@ -38,6 +38,15 @@ def episodes(p):
     return p.window.getControl(ids.SHOW_EPISODES).items
 
 
+def tabs(p):
+    return [i.getLabel() for i in p.window.getControl(ids.SHOW_SEASON).items]
+
+
+def pick_season(p, index):
+    p.window.getControl(ids.SHOW_SEASON).selectItem(index)
+    p.window.onClick(ids.SHOW_SEASON)
+
+
 def choose_in_menu(choice):
     xbmcgui.modal_scripts.append(lambda w: (w.getControl(ids.MENU_LIST).selectItem(choice), w.onClick(ids.MENU_LIST)))
 
@@ -68,18 +77,15 @@ def test_season_choices_skip_missing_and_put_specials_last():
     tv["seasons"] = [s for s in tv["seasons"] if s["season_number"] in (0, 1, 3)]
     tmdb(tv)
     p = open_page("tv", 1396)
-    shown = []
-    xbmcgui.modal_scripts.append(lambda w: (shown.append([i.getLabel() for i in w.entries]),
-                                            w.onAction(xbmcgui.Action(92))))
-    p.window.onClick(ids.SHOW_SEASON)
-    assert shown == [["Season 1", "Season 3", "Specials"]]
+    assert tabs(p) == ["Season 1", "Season 3", "Specials"]
+    current = [i.properties.get("current", "") for i in p.window.getControl(ids.SHOW_SEASON).items]
+    assert current == ["true", "", ""]
 
 
 def test_season_switch_reloads_episodes():
     tmdb()
     p = open_page("tv", 1396)
-    choose_in_menu(1)  # Season 2
-    p.window.onClick(ids.SHOW_SEASON)
+    pick_season(p, 1)  # Season 2
     s2 = fixture("tmdb/tv_1396_season_2.json")["episodes"]
     assert p.window.properties["season_label"] == "Season 2" and len(episodes(p)) == len(s2)
     assert p.window.properties["play_label"] == "Play S2 E1"
@@ -116,7 +122,7 @@ def test_movie_page():
     tmdb()
     p = open_page("movie", 438631)
     props = p.window.properties
-    assert props["play_label"] == "Play Now" and props["season_label"] == ""
+    assert props["play_label"] == "Play Now" and props["season_label"] == "" and tabs(p) == []
     assert [i.getLabel() for i in episodes(p)] == ["Dune"]
     p.window.onClick(ids.SHOW_PLAY)
     assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631)"
@@ -156,9 +162,9 @@ def test_specials_episode_plays_with_season_zero():
     (FakeNet().route("/3/tv/1396/season/0", specials).route("/3/tv/1396/season/1", fixture("tmdb/tv_1396_season_1.json"))
      .route("/3/tv/1396", fixture("tmdb/tv_1396.json")))
     p = open_page("tv", 1396)
-    choose_in_menu(5)  # Seasons 1-5, then Specials
-    p.window.onClick(ids.SHOW_SEASON)
+    pick_season(p, 5)  # Seasons 1-5, then Specials
     assert p.window.properties["season_label"] == "Specials"
+    assert p.window.getControl(ids.SHOW_SEASON).items[5].properties.get("current", "") == "true"
     p.window.onClick(ids.SHOW_EPISODES)
     assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=0&e=1)"
 
@@ -234,3 +240,57 @@ def test_title_page_sets_labelled_fields():
     assert show["rating"].startswith("★ ") and show["year"] == "2008" and show["genres"]
     film = open_page("movie", 438631).window.properties
     assert film["kind"] == "Movie" and film["length_label"] == "Runtime" and film["length"].endswith(" min")
+
+
+
+# -- season tabs and episode tags ----------------------------------------------------------------
+
+def test_picking_the_open_season_moves_to_its_episodes():
+    tmdb()
+    p = open_page("tv", 1396)
+    pick_season(p, 0)
+    assert p.window.getFocusId() == ids.SHOW_EPISODES and p.window.properties["season_label"] == "Season 1"
+
+
+def _airing_show(today):
+    """Season 1 of a running show: E1 a month ago, E2 three days ago, E3 and E4 still to come."""
+    import datetime
+    day = lambda n: (today + datetime.timedelta(days=n)).isoformat()  # noqa: E731
+    raw = fixture("tmdb/tv_1396_season_1.json")["episodes"][0]
+    eps = [dict(raw, episode_number=n, air_date=d) for n, d in ((1, day(-30)), (2, day(-3)), (3, day(4)), (4, day(11)))]
+    tv = copy.deepcopy(fixture("tmdb/tv_1396.json"))
+    tv["seasons"] = [s for s in tv["seasons"] if s["season_number"] == 1]
+    xbmcaddon.settings["tmdb_token"] = TOKEN
+    FakeNet().route("/3/tv/1396/season/1", {"episodes": eps}).route("/3/tv/1396", tv)
+    return day(4)
+
+
+def test_episode_tags_up_next_new_and_upcoming():
+    import datetime
+    airs = _airing_show(datetime.date.today())
+    p = open_page("tv", 1396)
+    items = episodes(p)
+    assert [i.properties.get("tag", "") for i in items] == ["next", "new", "upcoming"]  # E4 is not shown yet
+    assert [i.properties.get("tag_label", "") for i in items] == ["Up next", "New", "Upcoming"]
+    assert tabs(p) == [] and p.window.properties["episodes_title"] == "Season 1"  # one season: no tabs
+    assert items[2].getLabel2() == f"Airs {airs}"
+
+
+def test_watched_episode_has_no_tag_and_up_next_moves_on():
+    import datetime
+    _airing_show(datetime.date.today())
+    WatchHistory(paths.profile_dir()).mark("tv", 1396, 1, 1, True)
+    p = open_page("tv", 1396)
+    assert [i.properties.get("tag", "") for i in episodes(p)] == ["", "next", "upcoming"]
+    assert p.window.properties["play_label"] == "Play S1 E2"
+
+
+def test_upcoming_episode_does_not_play():
+    import datetime
+    airs = _airing_show(datetime.date.today())
+    p = open_page("tv", 1396)
+    p.window.getControl(ids.SHOW_EPISODES).selectItem(2)
+    played = list(xbmc.builtins_executed)
+    p.window.onClick(ids.SHOW_EPISODES)
+    assert xbmc.builtins_executed == played
+    assert any(airs in str(n) for n in xbmcgui.notifications)

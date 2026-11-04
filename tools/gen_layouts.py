@@ -244,6 +244,10 @@ AVAIL_DOTS = (("available", OK), ("upcoming", WARN), ("sub_only", INK2), ("unava
               ("unknown", INK3), ("checking", INK3))
 
 
+# (tag, text colour, pill width): small coloured words on the same see-through dark as the watched tick
+EPISODE_TAGS = (("next", CYAN_HI, 96), ("new", OK, 58), ("upcoming", INK2, 116))
+
+
 def wide_card(width, height, focused, episode=False, cid=None):
     """Continue Watching / episodes: the picture with its title, details and progress over it."""
     body = [
@@ -265,6 +269,15 @@ def wide_card(width, height, focused, episode=False, cid=None):
         f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
         '<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible></control>',
     ]
+    if episode:  # tags: Up next (cyan), New (green), Upcoming (grey, card dimmed)
+        for tag, ink, tag_w in EPISODE_TAGS:
+            here = f"String.IsEqual(ListItem.Property(tag),{tag})"
+            if tag == "upcoming":
+                body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible=here
+                                   ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
+            body += [img(14, 14, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=here),
+                     lbl(14, 14, tag_w, 32, "font_flag", ink, "[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]",
+                         align="center", visible=here)]
     if episode:  # watched episodes: dimmed, with a check
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible="String.IsEqual(ListItem.Property(watched),true)"
                            ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
@@ -659,6 +672,33 @@ def row_button(control_id, width, label, primary, visible=None, auto=False):
             f"{_visible(visible)}</control>")
 
 
+HAS_SEASONS = "Integer.IsGreater(Container(503).NumItems,0)"
+
+
+def season_tab(focused):
+    """One season pill: the open season white, the others dark; the focused one ringed and lifted."""
+    here = "String.IsEqual(ListItem.Property(current),true)"
+    ring = "Control.HasFocus(503)"
+    parts = [img(0, 0, 180, 44, "av-pill44.png", INK, border=22, visible=here),
+             img(0, 0, 180, 44, "av-pill44.png", S3 if focused else S2, border=22, visible="!" + here),
+             lbl(0, 0, 180, 44, "font12", GROUND, "[B]$INFO[ListItem.Label][/B]", align="center", visible=here),
+             lbl(0, 0, 180, 44, "font12", INK2, "[B]$INFO[ListItem.Label][/B]", align="center", visible="!" + here)]
+    if focused:
+        parts.insert(0, img(-5, -5, 190, 54, "av-pill54-ring.png", CYAN, border=27, visible=ring))
+        return group(16, 14, 180, 44, "\n".join(parts), extra=zoom_when(ring, 105, "auto"))
+    return group(16, 14, 180, 44, "\n".join(parts))
+
+
+def season_tabs():
+    return lines(
+        f'<control type="list" id="503"><left>{X - 16}</left><top>704</top><width>1720</width><height>72</height>'
+        '<orientation>horizontal</orientation><onup>500</onup><ondown>510</ondown>'
+        '<scrolltime tween="quadratic" easing="out">200</scrolltime>',
+        '<itemlayout width="196" height="72">', season_tab(False), "</itemlayout>",
+        '<focusedlayout width="196" height="72">', season_tab(True), "</focusedlayout>",
+        f"<visible>{HAS_SEASONS}</visible></control>")
+
+
 TITLE_FIELDS = [(_addon(30510), "rating", 110), (_addon(30511), "year", 100),
                 ("$INFO[Window.Property(length_label)]", "length", 170), (_addon(30513), "genres", 420)]
 
@@ -703,21 +743,23 @@ def show():
             f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[Window.Property(plot)]</label>'
             '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll></control>',
             f'<control type="grouplist"><left>{X - 6}</left><top>554</top><width>1650</width><height>78</height>'
-            '<orientation>horizontal</orientation><itemgap>8</itemgap><ondown>510</ondown><onup>520</onup>',
+            '<orientation>horizontal</orientation><itemgap>8</itemgap>'
+            + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>',
             row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True),
-            row_button(503, 360, "$INFO[Window.Property(season_label)]", False, auto=True,
-                       visible="!String.IsEmpty(Window.Property(season_label))"),
             row_button(501, 460, "$INFO[Window.Property(favourite_label)]", False, auto=True),
             row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
                        visible="!String.IsEmpty(Window.Property(has_related))"),
             "</control>",
             "\n".join(avail),
             lbl(X + 22, 670, 1500, 36, "font12", INK2, "$INFO[Window.Property(avail_line)]"),
-            lbl(X, 716, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]"),
-            lbl(X, 770, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
+            season_tabs(),
+            lbl(X, 722, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
+                visible="!" + HAS_SEASONS),
+            lbl(X, 792, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
             lines(
-                f'<control type="list" id="510"><left>{X - PAD}</left><top>758</top><width>{1920 - X + PAD}</width>'
-                '<height>250</height><orientation>horizontal</orientation><onup>500</onup>'
+                f'<control type="list" id="510"><left>{X - PAD}</left><top>780</top><width>{1920 - X + PAD}</width>'
+                '<height>250</height><orientation>horizontal</orientation>'
+                + _nav(up=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 500)]) +
                 '<scrolltime tween="quadratic" easing="out">200</scrolltime>',
                 '<itemlayout width="400" height="250">', wide_card(380, 214, False, episode=True, cid=510), "</itemlayout>",
                 '<focusedlayout width="400" height="250">', wide_card(380, 214, True, episode=True, cid=510), "</focusedlayout>",

@@ -1,8 +1,8 @@
 """Sort and filter choices for the Popular and Top rated lists. Pure functions, no Kodi.
 
-With no choices the lists stay TMDB's own (/movie/popular, /tv/top_rated...). With any
-choice they come from TMDB /discover, with the parameters built here. Choices travel
-in the grid key: "popular_movies:sort=newest;genre=28;year=2020s;rating=7".
+The lists come from TMDB /discover, with the parameters built here, newest first unless
+another order is chosen. Choices travel in the grid key:
+"popular_movies:sort=popular;genre=28;year=2020s;rating=7".
 Unreleased titles are always left out of a filtered list: nothing can be played yet.
 """
 
@@ -11,10 +11,11 @@ from dataclasses import dataclass, replace
 
 from resources.lib import media
 
-# list name -> (media type, the list's own order)
+# list name -> (media type, what the list is: its vote floor, and its order when picked)
 LISTS = {"popular_movies": (media.MOVIE, "popular"), "popular_tv": (media.TV, "popular"),
          "top_movies": (media.MOVIE, "rating"), "top_tv": (media.TV, "rating")}
 SORTS = ["popular", "rating", "newest", "oldest", "title"]
+DEFAULT_SORT = "newest"   # every list and genre opens newest first
 YEARS = ["this_year", "2020s", "2010s", "2000s", "1990s", "1980s", "older"]
 RATINGS = [6, 7, 8]
 # Fewer votes than this and a title is too obscure for these lists; rating orders need more,
@@ -25,7 +26,7 @@ RATING_MIN_VOTES = 300
 
 @dataclass(frozen=True)
 class Filters:
-    sort: str = ""      # "" = the list's own order
+    sort: str = ""      # "" = DEFAULT_SORT
     genre: int = 0      # TMDB genre id; 0 = any
     year: str = ""      # one of YEARS; "" = any
     rating: int = 0     # minimum TMDB rating (0-10); 0 = any
@@ -62,12 +63,12 @@ def key(list_name, filters):
 
 
 def with_sort(list_name, filters, sort):
-    """Picking the list's own order clears the choice, so the key stays short."""
-    return replace(filters, sort="" if sort == LISTS[list_name][1] else sort)
+    """Picking the default order clears the choice, so the key stays short."""
+    return replace(filters, sort="" if sort == DEFAULT_SORT else sort)
 
 
 def sort_of(list_name, filters):
-    return filters.sort or LISTS[list_name][1]
+    return filters.sort or DEFAULT_SORT
 
 
 def _years(year, today):
@@ -82,14 +83,30 @@ def _years(year, today):
     return None, None
 
 
+def _date_field(media_type):
+    return "primary_release_date" if media_type == media.MOVIE else "first_air_date"
+
+
+def _sort_by(media_type, sort):
+    date = _date_field(media_type)
+    return {"popular": "popularity.desc", "rating": "vote_average.desc", "newest": f"{date}.desc",
+            "oldest": f"{date}.asc", "title": "title.asc" if media_type == media.MOVIE else "name.asc"}[sort]
+
+
+def genre_params(media_type, genre_id, today=None):
+    """TMDB /discover parameters for one genre's list: released titles, newest first."""
+    today = today or datetime.date.today()
+    return {"with_genres": int(genre_id), "sort_by": _sort_by(media_type, DEFAULT_SORT), "include_adult": "false",
+            "vote_count.gte": MIN_VOTES["popular"], f"{_date_field(media_type)}.lte": today.isoformat()}
+
+
 def params(list_name, filters, today=None):
     """TMDB /discover parameters for the list with these choices."""
     media_type, own = LISTS[list_name]
     today = today or datetime.date.today()
-    date = "primary_release_date" if media_type == media.MOVIE else "first_air_date"
-    sort = filters.sort or own
-    sort_by = {"popular": "popularity.desc", "rating": "vote_average.desc", "newest": f"{date}.desc",
-               "oldest": f"{date}.asc", "title": "title.asc" if media_type == media.MOVIE else "name.asc"}[sort]
+    date = _date_field(media_type)
+    sort = filters.sort or DEFAULT_SORT
+    sort_by = _sort_by(media_type, sort)
     votes = MIN_VOTES[own]
     if sort == "rating" or filters.rating:
         votes = max(votes, RATING_MIN_VOTES)

@@ -1009,3 +1009,19 @@ msgstr ""
 msgctxt "#30533"
 msgid "Up next"
 msgstr ""
+
+msgctxt "#30534"
+msgid "New"
+msgstr ""
+
+msgctxt "#30535"
+msgid "Upcoming"
+msgstr ""
+
+msgctxt "#30536"
+msgid "Airs %s"
+msgstr ""
+
+msgctxt "#30537"
+msgid "This episode has not aired yet. It airs %s."
+msgstr ""

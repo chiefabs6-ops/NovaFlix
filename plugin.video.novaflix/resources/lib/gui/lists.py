@@ -110,7 +110,7 @@ def year_label(year):
 
 
 def filter_summary(name, filters, genre_names):
-    """"Action · 2020s · Rated 7+ · Newest first": the choices made, the list's own order left out."""
+    """"Action · 2020s · Rated 7+ · Most popular": the choices made, the default order left out."""
     parts = [genre_names.get(filters.genre, "?") if filters.genre else None,
              year_label(filters.year) if filters.year else None,
              ui.string(30495) % filters.rating if filters.rating else None,
@@ -119,16 +119,14 @@ def filter_summary(name, filters, genre_names):
 
 
 def _browse_page(name, filters, page):
-    """A Popular / Top rated list, with a Filter & sort tile first; TMDB's own list until a choice is made."""
+    """A Popular / Top rated list, newest first unless another order is chosen, with a Filter & sort tile first."""
     library = _library()
     title = ui.string(TITLES[name])
+    titles, more = library.browse(name, filters, page)
+    summary = ""
     if filters.active:
-        titles, more = library.browse(name, filters, page)
         summary = filter_summary(name, filters, dict(library.genres(browse.LISTS[name][0])))
         title = f"{title} · {summary}"
-    else:
-        titles, more = library.list(name, page)
-        summary = ""
     result = _titles_page(title, titles, more)
     if page == 1:
         tile = cards.tile(ui.string(30480), ("filter", name, browse.encode(filters)), icon="format_list_bulleted")

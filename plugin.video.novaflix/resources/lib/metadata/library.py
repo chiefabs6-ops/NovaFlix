@@ -90,7 +90,7 @@ class Library:
                            lambda: tmdb.list_page(self._token, name, page, genre_names=self._all_genres()))
 
     def browse(self, name, filters, page=1):
-        """(titles, more pages?) for a Popular / Top rated list with sort and filter choices."""
+        """(titles, more pages?) for a Popular / Top rated list, newest first or with the choices made."""
         media_type = browse.LISTS[name][0]
         params = browse.params(name, filters)
         return self._pages(f"tmdb:browse:{name}:{browse.encode(filters)}:{int(page)}", LIST_TTL,
@@ -102,9 +102,11 @@ class Library:
         return sorted(self._genre_map(media_type).items(), key=lambda item: item[1])
 
     def by_genre(self, media_type, genre_id, page=1):
-        return self._pages(f"tmdb:genre:{media_type}:{int(genre_id)}:{int(page)}", LIST_TTL,
-                           lambda: tmdb.discover(self._token, media_type, genre_id, page,
-                                                 genre_names=self._genre_map(media_type)))
+        """(titles, more pages?) for one genre, newest first."""
+        params = browse.genre_params(media_type, genre_id)
+        return self._pages(f"tmdb:genre:{browse.DEFAULT_SORT}:{media_type}:{int(genre_id)}:{int(page)}", LIST_TTL,
+                           lambda: tmdb.discover_page(self._token, media_type, params, page,
+                                                      genre_names=self._genre_map(media_type)))
 
     def search(self, text, page=1):
         return self._pages(f"tmdb:search:{text.strip().lower()}:{int(page)}", SEARCH_TTL,

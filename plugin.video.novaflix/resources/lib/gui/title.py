@@ -1,6 +1,8 @@
 # plugin.video.novaflix/resources/lib/gui/title.py
-"""Title page window (Plan 4): backdrop hero, Play/Resume, My List, More like this, Season picker
+"""Title page window (Plan 4): backdrop hero, Play/Resume, My List, More like this, season tabs
 (TV) and the episode row of the chosen season. A movie has one card: the film.
+Episode cards carry a tag: Up next (what Play starts), New (aired this week) and Upcoming (the
+season's next announced episode, dimmed, not playable).
 Availability (sources/availability.py, the same check as Continue Watching): the Play episode is checked
 once per page and shown under the buttons; episodes with a saved result get a dot."""
 
@@ -55,6 +57,16 @@ def opening_season(title, directory):
     return 0 if 0 in numbers else None
 
 
+def _season_episodes(library, title, season):
+    """(aired episodes, the next announced one or None) of a season."""
+    aired = library.episodes(title, season)
+    shown = {e.number for e in aired}
+    today = datetime.date.today().isoformat()
+    later = [e for e in library.season_episodes(title, season)
+             if e.number not in shown and e.air_date and e.air_date > today]
+    return aired, min(later, key=lambda e: e.number) if later else None
+
+
 class TitlePage:
     def __init__(self, window, media_type, tmdb_id, loader):
         self.window = window
@@ -92,8 +104,8 @@ class TitlePage:
             return {"title": title, "season": None, "episodes": [], "has_more": has_more,
                     "avail": self._saved(title, 0, [0])}
         season = opening_season(title, paths.profile_dir())
-        episodes = library.episodes(title, season) if season is not None else []
-        return {"title": title, "season": season, "episodes": episodes, "has_more": has_more,
+        episodes, upcoming = _season_episodes(library, title, season) if season is not None else ([], None)
+        return {"title": title, "season": season, "episodes": episodes, "upcoming": upcoming, "has_more": has_more,
                 "avail": self._saved(title, season, [e.number for e in episodes])}
 
     def _saved(self, title, season, numbers):
@@ -112,6 +124,7 @@ class TitlePage:
         self.data = data
         self.avail.update(data["avail"])
         self._fill_header()
+        self._fill_seasons()
         self.refresh()
         self.window.setFocusId(ids.SHOW_PLAY)
 
@@ -138,6 +151,25 @@ class TitlePage:
         w.setProperty("has_related", "true" if self.data["has_more"] else "")
         w.setProperty("related_label", ui.string(30418))
 
+    def _fill_seasons(self):
+        """One tab per season (specials last), the open one marked and selected. No tabs for a movie or a
+        show with one season: the row then has its season's name as its title."""
+        control = self.window.getControl(ids.SHOW_SEASON)
+        control.reset()
+        if self.is_movie or self.data["season"] is None:
+            return
+        choices = season_choices(self.data["title"])
+        if len(choices) < 2:
+            return
+        tabs = []
+        for number, label in choices:
+            tab = xbmcgui.ListItem(label=label, offscreen=True)
+            tab.setProperty("current", "true" if number == self.data["season"] else "")
+            tabs.append(tab)
+        control.addItems(tabs)
+        current = next((n for n, (number, _) in enumerate(choices) if number == self.data["season"]), 0)
+        control.selectItem(current)
+
     def _season_label(self):
         season = self.data["season"]
         if season is None:
@@ -162,8 +194,15 @@ class TitlePage:
             self.cards = [cards.title_episode_card(title, ep, in_season.get(ep.number), ui.string)
                           for ep in self.data["episodes"]]
             self.next = cards.next_episode([e.number for e in self.data["episodes"]], in_season)
+            today = datetime.date.today()
+            for card, ep in zip(self.cards, self.data["episodes"]):
+                card.tag = cards.episode_tag(ep, card.watched, self.next[0], today)
+                card.tag_label = ui.string(cards.TAG_STRINGS[card.tag]) if card.tag else ""
+            upcoming = self.data.get("upcoming")
+            if upcoming is not None:
+                self.cards.append(cards.upcoming_episode_card(title, upcoming, ui.string))
             episode, resume = self.next
-            if not self.cards:
+            if not self.data["episodes"]:
                 label = ui.string(30035)  # nothing to play in this season yet
             elif resume:
                 duration = in_season[episode][1]
@@ -184,7 +223,7 @@ class TitlePage:
         self.window.setProperty("season_label", self._season_label())
         self.window.setProperty("episodes_title", self._season_label())
         self.window.setProperty("no_episodes", "" if self.cards else ui.string(30035))
-        if self.cards:
+        if self.data["episodes"] or self.is_movie:
             self._show_availability((0, 0) if self.is_movie else (season, self.next[0]))
         else:
             self.window.setProperty("avail", "")
@@ -233,7 +272,7 @@ class TitlePage:
         if not self.data:
             return
         media_type, tmdb_id = self.ident
-        if control_id == ids.SHOW_PLAY and self.cards:
+        if control_id == ids.SHOW_PLAY and (self.data["episodes"] or self.is_movie):
             if self.is_movie:
                 actions.watch(media_type, tmdb_id, resume_s=self.next[1])
             else:
@@ -248,32 +287,40 @@ class TitlePage:
             self.window.close()
         elif control_id == ids.SHOW_EPISODES:
             card = self._selected()
-            if card:
+            if card and card.tag == "upcoming":
+                ui.notify(self.data["title"].title, ui.string(30537) % self.data["upcoming"].air_date)
+            elif card:
                 _, _, season, episode = card.action
                 actions.title_episode_choice(media_type, tmdb_id, season, episode)
 
     def _choose_season(self):
+        """The season tab picked: its episodes replace the row; the open season's tab moves to its episodes."""
         choices = season_choices(self.data["title"])
-        choice = dialogs.menu(ui.string(30439), [label for _, label in choices])
+        choice = self.window.getControl(ids.SHOW_SEASON).getSelectedPosition()
         if not 0 <= choice < len(choices):
             return
         season = choices[choice][0]
+        if season == self.data["season"]:
+            self.window.setFocusId(ids.SHOW_EPISODES)
+            return
         title = self.data["title"]
         self.window.setProperty("loading", "true")
         self.loader.start({str(season): lambda: self._season_data(title, season)}, self._deliver_season)
 
     def _season_data(self, title, season):
-        episodes = Library().episodes(title, season)
-        return episodes, self._saved(title, season, [e.number for e in episodes])
+        episodes, upcoming = _season_episodes(Library(), title, season)
+        return episodes, upcoming, self._saved(title, season, [e.number for e in episodes])
 
     def _deliver_season(self, name, data, error):
         self.window.setProperty("loading", "")
         if error:
             report(error, "season")
             return
-        episodes, saved = data
-        self.data["season"], self.data["episodes"] = int(name), episodes
+        episodes, upcoming, saved = data
+        self.data["season"], self.data["episodes"], self.data["upcoming"] = int(name), episodes, upcoming
         self.avail.update(saved)
+        self._fill_seasons()
+        self.window.getControl(ids.SHOW_EPISODES).selectItem(0)
         self.refresh()
 
     def on_action(self, action):
@@ -288,7 +335,7 @@ class TitlePage:
 
     def _episode_menu(self):
         card = self._selected()
-        if not card:
+        if not card or card.tag == "upcoming":
             return
         _, _, season, episode = card.action
         choice = dialogs.menu(card.label, [ui.string(30222 if card.watched else 30221), ui.string(30230)])

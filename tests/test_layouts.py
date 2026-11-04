@@ -105,7 +105,7 @@ def test_conditions_do_not_embed_infolabels(name):
 def test_title_page_buttons_size_to_their_words():
     # Fixed widths left "Play S1 E1" in a 420 px pill; Kodi sizes a grouplist button to its label.
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
-    buttons = {int(c.get("id")): c.find("width") for c in root.iter("control") if c.get("id") in ("500", "501", "502", "503")}
+    buttons = {int(c.get("id")): c.find("width") for c in root.iter("control") if c.get("id") in ("500", "501", "502")}
     for control_id, width in buttons.items():
         assert width.text == "auto" and int(width.get("min")) <= 220, control_id
     assert int(buttons[501].get("max")) >= 400  # "Remove from My List" needs ~400 px at font30_title
@@ -354,3 +354,14 @@ def test_up_next_buttons_line_up_with_the_picture():
         slides = [a for a in button.findall("animation") if a.get("effect") == "slide"
                   and "Property(title)" in (a.get("condition") or "")]
         assert slides and slides[0].get("end") == "-132,0", control_id  # 1196 - 132 = 1064, the picture's left
+
+
+def test_title_page_season_tabs_sit_between_buttons_and_episodes():
+    """Season tabs (503) replaced the Season button: Down from the buttons, Up from the episodes."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
+    tabs = next(c for c in root.iter("control") if c.get("id") == "503")
+    assert tabs.get("type") == "list" and tabs.findtext("orientation") == "horizontal"
+    assert tabs.findtext("onup") == "500" and tabs.findtext("ondown") == "510"
+    episodes = next(c for c in root.iter("control") if c.get("id") == "510")
+    assert {e.text for e in episodes.findall("onup")} == {"503", "500"}
+    assert int(tabs.findtext("top")) + int(tabs.findtext("height")) <= int(episodes.findtext("top"))
