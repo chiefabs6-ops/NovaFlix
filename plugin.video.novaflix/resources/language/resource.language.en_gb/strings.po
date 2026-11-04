@@ -1069,3 +1069,15 @@ msgstr ""
 msgctxt "#30548"
 msgid "Recent"
 msgstr ""
+
+msgctxt "#30549"
+msgid "%s · %d more"
+msgstr ""
+
+msgctxt "#30550"
+msgid "%s · %d"
+msgstr ""
+
+msgctxt "#30551"
+msgid "Best pick"
+msgstr ""

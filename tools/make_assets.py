@@ -202,6 +202,7 @@ def main():
     save(rounded((84, 42), 21), "av-pill42.png")  # Search: recent searches
     save(outline((104, 52), 26, 3), "av-pill52-ring.png")  # focus ring 5 px outside a 42 px chip
     save(stops((8, 512), False, BG, [(0, .6), (.45, .85), (1, 1)]), "av-shade-search.png")
+    save(stops((1160, 8), True, BG, [(0, 0), (.12, .85), (.3, 1), (1, 1)]), "av-shade-panel.png")  # source list
     # Search bar and its buttons, 72 px high: the fill inset 6 px, on focus a 3 px cyan ring at the edge
     for name, fill in (("searchbar", (30, 38, 48, 230)), ("btn84", WHITE + (36,))):
         for focused in (False, True):

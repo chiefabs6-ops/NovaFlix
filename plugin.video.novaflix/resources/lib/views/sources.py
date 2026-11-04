@@ -69,6 +69,56 @@ def details_line(c, check=None, extra=None):
 
 
 _STATUS_ORDER = {precheck.READY: 0, precheck.DOWNLOAD: 1}
+GROUP_ORDER = (quality.UHD, quality.FHD, quality.HD, quality.SD, quality.OTHER)
+GROUP_LABELS = {quality.UHD: "4K", quality.FHD: "1080p", quality.HD: "720p", quality.SD: "SD"}
+
+
+def _tier(c):
+    return c.quality.tier if c.quality else quality.OTHER
+
+
+def _ready(c, status):
+    return status == precheck.READY or c.origin == "rdcloud"
+
+
+def _row_details(c, resolution=False):
+    """Board 3: a source row's second line: its warnings, then (the resolution when the rows are not grouped by
+    it) HDR / Atmos / channels / size."""
+    q = c.quality or quality.Quality()
+    warnings = [_warning(ui.string(30472)) if q.is_cam else None, _warning(ui.string(30477)) if q.spam else None,
+                _warning(ui.string(30478) % q.other_year) if q.other_year is not None else None,
+                _warning(ui.string(30473) % q.hardsub) if q.hardsub else None]
+    parts = quality.chips(q, c.size_bytes, channels=True)
+    if not resolution and q.resolution:
+        parts = parts[1:]
+    return " · ".join(p for p in warnings + parts if p)
+
+
+def best_and_groups(listed, sort, tier):
+    """Board 3: on the All tab in Best order, the first ready source on top as the best pick, then the rest
+    grouped by quality (4K, 1080p, ...) with a heading on each group's first row. (rows, extras per row)."""
+    if sort != ranking.BEST or tier != ALL_TIERS:
+        return listed, [{"details": _row_details(c, resolution=True)} for c, _ in listed]
+    best = next((i for i, (c, status) in enumerate(listed) if _ready(c, status)), None)
+    rest = [pair for i, pair in enumerate(listed) if i != best]
+    rest.sort(key=lambda pair: GROUP_ORDER.index(_tier(pair[0])))
+    rows, extras = [], []
+    if best is not None:
+        c = listed[best][0]
+        rows.append(listed[best])
+        extras.append({"layout": "best", "chips": quality.chips(c.quality or quality.Quality(), c.size_bytes),
+                       "details": _row_details(c)})
+    best_tier = _tier(rows[0][0]) if rows else None
+    for n, pair in enumerate(rest):
+        c, tier_now = pair[0], _tier(pair[0])
+        extra = {"details": _row_details(c)}
+        if n == 0 or _tier(rest[n - 1][0]) != tier_now:
+            count = sum(1 for other, _ in rest if _tier(other) == tier_now)
+            label = GROUP_LABELS.get(tier_now) or ui.string(TIER_STRINGS[quality.OTHER])
+            extra.update(layout="first", heading=ui.string(30549 if tier_now == best_tier else 30550) % (label, count))
+        rows.append(pair)
+        extras.append(extra)
+    return rows, extras
 
 
 def _arrange(shown, cache, ready_first=True):
@@ -194,6 +244,7 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
         if tier != ALL_TIERS:
             heading += " · " + ui.string(TIER_STRINGS[tier])
             listed = [(c, status) for c, status in listed if c.quality.tier == tier]
+        listed, extras = best_and_groups(listed, sort, tier)
         rows = [(c.file_name or c.release_name, details_line(c, status, row_note)) for c, status in listed]
         # Quality tabs: one row on top, only when the sources are of more than one quality.
         top = [("languages", _languages_label(lang, lang_counts))] if lang_row else []
@@ -219,7 +270,8 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
                                                                     for t in tabs]))
         ui.clear_window_property("novaflix.source_chip")
         choice = ui.select_details(heading, [(label, "") for _, label in top] + rows
-                                   + [(label, "") for _, label in actions], focus=len(top) if rows else 0)
+                                   + [(label, "") for _, label in actions], focus=len(top) if rows else 0,
+                                   extras=[{}] * len(top) + extras + [{}] * len(actions))
         if choice < 0:
             if tier != ALL_TIERS:
                 tier = ALL_TIERS  # back from a quality tab: all qualities again

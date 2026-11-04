@@ -1030,64 +1030,103 @@ def show():
 STATUS_COLOURS = (("ready", OK), ("download", WARN), ("blocked", BAD), ("unchecked", INK3))
 
 
-def _source_row(focused):
-    width, height = 900, 100  # drawn 6 px in from the list's edges, so the focus ring is not cut
-    tabs = "String.IsEqual(ListItem.Property(kind),tabs)"
-    action = "String.IsEqual(ListItem.Property(status),action)"
-    source = f"!{action}"
-    plain_action = f"{action} + !{tabs}"
-    is_4k = "String.IsEqual(ListItem.Property(badge),4K)"
-    has_badge = "!String.IsEmpty(ListItem.Property(badge))"
-    body = [
-        img(0, 4, width, height - 8, "av-r10.png", S3 if focused else S2, border=10, visible=f"!{tabs}"),
-        img(0, 4, width, height - 8, "av-r10.png", S2, border=10, visible=tabs) if focused else "",
-        # tab rows (language, quality): a grey title, then one chip per tab with the open one in white
-        lbl(20, 4, 140, height - 8, "font12", INK3, "$INFO[ListItem.Label]", visible=tabs),
-    ]
-    # chips: the open tab white; on the focused row a cyan ring marks the chip Left / Right is on.
-    # Language rows (few tabs, long counts) get three wide chips, Quality rows six narrow ones.
+ROW_W = 912
+TABS = "String.IsEqual(ListItem.Property(kind),tabs)"
+ACTION = "String.IsEqual(ListItem.Property(status),action)"
+
+
+def _tab_row(focused):
+    """A tab row (language, quality): a grey title, then one chip per tab with the open one white; on the
+    focused row a cyan ring marks the chip Left / Right is on. Language rows get three wide chips."""
+    body = [lbl(0, 0, 150, 62, "font12", INK3, "$INFO[ListItem.Label]")]
     for wide, count, chip_w in ((True, 3, 170), (False, 6, 114)):
         size = "!String.IsEmpty(ListItem.Property(chip_wide))" if wide else "String.IsEmpty(ListItem.Property(chip_wide))"
         for n in range(count):
             chip = f"ListItem.Property(chip{n})"
-            shown = f"{tabs} + {size} + !String.IsEmpty({chip})"
+            shown = f"{size} + !String.IsEmpty({chip})"
             is_open = f"String.IsEqual(ListItem.Property(chip_open),{n})"
-            left = 160 + n * (chip_w + 8)
+            left = 150 + n * (chip_w + 8)
             if focused:
-                body.append(img(left - 5, 23, chip_w + 10, 54, "av-pill54-ring.png", CYAN, border=27,
+                body.append(img(left - 5, 4, chip_w + 10, 54, "av-pill54-ring.png", CYAN, border=27,
                                 visible=f"{shown} + String.IsEqual(ListItem.Property(chip_focus),{n})"))
-            body += [img(left, 28, chip_w, 44, "av-pill44.png", INK, border=22, visible=f"{shown} + {is_open}"),
-                     img(left, 28, chip_w, 44, "av-pill44.png", S3 if focused else S2, border=22,
+            body += [img(left, 9, chip_w, 44, "av-pill44.png", INK, border=22, visible=f"{shown} + {is_open}"),
+                     img(left, 9, chip_w, 44, "av-pill44.png", S3 if focused else S2, border=22,
                          visible=f"{shown} + !{is_open}"),
-                     lbl(left, 28, chip_w, 44, "font10", GROUND, f"[B]$INFO[{chip}][/B]", align="center",
+                     lbl(left, 9, chip_w, 44, "font10", GROUND, f"[B]$INFO[{chip}][/B]", align="center",
                          visible=f"{shown} + {is_open}"),
-                     lbl(left, 28, chip_w, 44, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center",
+                     lbl(left, 9, chip_w, 44, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center",
                          visible=f"{shown} + !{is_open}")]
+    return group(6, 0, ROW_W, 62, "\n".join(body))
+
+
+def _source_body(focused, top):
+    """A source or action row, 84 px: name, details line, the status in its colour on the right."""
+    width, height = ROW_W, 84
+    body = [img(0, 0, width, height, "av-r10.png", S3 if focused else S2, border=10)]
+    if focused:
+        body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
     body += [
-        # other actions (check more sources, sort): a plain row of words
-        lbl(28, 4, width - 56, height - 8, "font13", INK if focused else INK2, "[B]$INFO[ListItem.Label][/B]",
-            visible=plain_action),
-        # sources: quality chip, name, details, and the status in its colour on the right
-        img(24, 28, 90, 44, "av-r10.png", "2E00A6D6", border=10, visible=f"{source} + {is_4k}"),
-        img(24, 28, 90, 44, "av-r10.png", S3 if not focused else "26FFFFFF", border=10,
-            visible=f"{source} + {has_badge} + !{is_4k}"),
-        lbl(24, 28, 90, 44, "font12", CYAN_HI, "[B]$INFO[ListItem.Property(badge)][/B]", align="center",
-            visible=f"{source} + {is_4k}"),
-        lbl(24, 28, 90, 44, "font12", INK, "[B]$INFO[ListItem.Property(badge)][/B]", align="center",
-            visible=f"{source} + {has_badge} + !{is_4k}"),
+        lbl(24, 0, width - 48, height, "font12", INK if focused else INK2, "[B]$INFO[ListItem.Label][/B]", visible=ACTION),
         group(0, 0, width, height, lines(
-            lbl(136, 14, width - 160, 42, "font13", INK, "$INFO[ListItem.Label]",
+            lbl(24, 8, width - 250, 40, "font12", INK, "$INFO[ListItem.Label]",
                 extra="<scroll>true</scroll>" if focused else ""),
-            lbl(136, 56, width - 380, 32, "font12", INK3, "$INFO[ListItem.Property(details)]")), visible=source),
+            lbl(24, 46, width - 250, 30, "font10", INK3, "$INFO[ListItem.Property(details)]")), visible="!" + ACTION),
     ]
     for state, colour in STATUS_COLOURS:
-        here = f"{source} + String.IsEqual(ListItem.Property(status),{state})"
-        body += [img(width - 232, 67, 10, 10, "av-dot.png", colour, visible=here),
-                 lbl(width - 214, 52, 190, 40, "font12", colour, "[B]$INFO[ListItem.Property(note)][/B]",
-                     visible=here)]
+        here = f"!{ACTION} + String.IsEqual(ListItem.Property(status),{state})"
+        body += [img(width - 200, 37, 10, 10, "av-dot.png", colour, visible=here),
+                 lbl(width - 182, 0, 170, height, "font10", colour, "[B]$INFO[ListItem.Property(note)][/B]", visible=here)]
+    return group(0, top, width, height, "\n".join(body))
+
+
+def _best_row(focused):
+    """Board 3: the best pick, 176 px: a white play circle, BEST PICK and Ready to play, the name, its chips."""
+    width, height = ROW_W, 176
+    body = [img(0, 0, width, height, "av-r10.png", S3, border=10)]
     if focused:
-        body.insert(2, img(-3, 1, width + 6, height - 2, "av-r10-ring.png", CYAN, border=10))
-    return group(6, 0, width, height, "\n".join(b for b in body if b))
+        body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
+    body += [
+        img(28, 42, 92, 92, "av-dot.png", INK),
+        img(52, 66, 44, 44, "av-icon-play_arrow.png", GROUND),
+        lbl(146, 18, 150, 34, "font10", CYAN_HI, "[B][UPPERCASE]$INFO[ListItem.Property(best_label)][/UPPERCASE][/B]"),
+        img(298, 30, 10, 10, "av-dot.png", OK),
+        lbl(316, 18, 400, 34, "font10", OK, "[B]$INFO[ListItem.Property(ready_label)][/B]"),
+        lbl(146, 54, width - 170, 48, "font13", INK, "[B]$INFO[ListItem.Label][/B]",
+            extra="<scroll>true</scroll>" if focused else ""),
+    ]
+    left = 146
+    for n in range(5):
+        chip = f"ListItem.Property(chip{n})"
+        chip_w = 90 if n == 0 else 150
+        shown = f"!String.IsEmpty({chip})"
+        if n == 0:  # the resolution: 4K tinted cyan
+            is_4k = f"String.IsEqual({chip},4K)"
+            body += [img(left, 116, chip_w, 34, "av-r10.png", "3800A6D6", border=10, visible=f"{shown} + {is_4k}"),
+                     img(left, 116, chip_w, 34, "av-r10.png", S2, border=10, visible=f"{shown} + !{is_4k}"),
+                     lbl(left, 116, chip_w, 34, "font10", CYAN_HI, f"[B]$INFO[{chip}][/B]", align="center",
+                         visible=f"{shown} + {is_4k}"),
+                     lbl(left, 116, chip_w, 34, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center",
+                         visible=f"{shown} + !{is_4k}")]
+        else:
+            body += [img(left, 116, chip_w, 34, "av-r10.png", S2, border=10, visible=shown),
+                     lbl(left, 116, chip_w, 34, "font10", INK2, f"[B]$INFO[{chip}][/B]", align="center", visible=shown)]
+        left += chip_w + 8
+    return group(0, 6, width, height, "\n".join(body))
+
+
+def _source_layouts():
+    """Row layouts by kind: best pick 196, a quality group's first row 136 (heading + row), tabs 62, others 92."""
+    out = []
+    for tag, focused in (("itemlayout", False), ("focusedlayout", True)):
+        out += [f'<{tag} width="{ROW_W + 14}" height="196" condition="String.IsEqual(ListItem.Property(layout),best)">',
+                group(6, 0, ROW_W, 196, _best_row(focused)), f"</{tag}>",
+                f'<{tag} width="{ROW_W + 14}" height="136" condition="String.IsEqual(ListItem.Property(layout),first)">',
+                group(6, 0, ROW_W, 136, lines(
+                    lbl(0, 0, 600, 42, "font12", INK3, "[B]$INFO[ListItem.Property(heading)][/B]"),
+                    _source_body(focused, 46))), f"</{tag}>",
+                f'<{tag} width="{ROW_W + 14}" height="62" condition="{TABS}">', _tab_row(focused), f"</{tag}>",
+                f'<{tag} width="{ROW_W + 14}" height="92">', group(6, 0, ROW_W, 92, _source_body(focused, 4)), f"</{tag}>"]
+    return out
 
 
 def sources():
@@ -1095,30 +1134,24 @@ def sources():
         img(0, 0, 1920, 1080, "av-white.png", GROUND),
         img(0, 0, 1920, 1080, "$INFO[Window.Property(art)]",
             extra="<aspectratio>scale</aspectratio>").replace("<texture>", '<texture background="true">'),
-        img(0, 0, 1920, 1080, "av-white.png", "7305070A"),  # the picture shows, as in the concept
+        img(0, 0, 1920, 1080, "av-white.png", "8C05070A"),
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
-        lbl(120, 780, 700, 40, "font12", CYAN_HI, f"[B]{_addon(30219)}[/B]",
+        img(760, 0, 1160, 1080, "av-shade-panel.png",
+            extra='<animation effect="fade" start="0" end="100" time="250">WindowOpen</animation>'),
+        lbl(120, 756, 700, 40, "font12", CYAN_HI, f"[B]{_addon(30219)}[/B]",
             visible="!String.IsEmpty(Window.Property(title))"),
-        lbl(120, 820, 740, 120, "font52_title", INK, "$INFO[Window.Property(title)]", aligny="bottom"),
-        lbl(120, 944, 740, 40, "font12", INK2, "$INFO[Window.Property(meta)]"),
-        '<!-- the list is a drawer from the right -->',
-        img(880, 0, 1040, 1080, "av-white.png", S1,
-            extra='<animation effect="slide" start="300,0" end="0,0" time="250" tween="cubic" easing="out">WindowOpen</animation>'),
-        group(0, 0, 1920, 160, lines(
-            lbl(944, 44, 912, 64, "font45_title", INK, "$INFO[Window.Property(count)]"),
-            lbl(944, 106, 912, 40, "font12", INK3, "$INFO[Window.Property(sub)]")),
-            visible="!String.IsEmpty(Window.Property(count))"),
-        f'<control type="textbox"><left>944</left><top>48</top><width>912</width><height>100</height>'
+        lbl(120, 796, 740, 80, "font52_title", INK, "$INFO[Window.Property(title)]",
+            visible="!String.IsEmpty(Window.Property(title))"),
+        lbl(120, 880, 740, 40, "font12", INK2, "$INFO[Window.Property(meta)]"),
+        f'<control type="textbox"><left>120</left><top>760</top><width>740</width><height>200</height>'
         f'<font>font30_title</font><textcolor>{INK}</textcolor><label>$INFO[Window.Property(heading)]</label>'
-        '<visible>String.IsEmpty(Window.Property(count))</visible></control>',
-        '<control type="list" id="600"><left>944</left><top>164</top><width>912</width><height>842</height>'
+        '<visible>String.IsEmpty(Window.Property(title))</visible></control>',
+        f'<control type="list" id="600"><left>914</left><top>52</top><width>{ROW_W + 14}</width><height>1016</height>'
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">160</scrolltime>'
         '<onleft>600</onleft><onright>600</onright>'
         '<animation effect="slide" start="300,0" end="0,0" time="250" tween="cubic" easing="out">WindowOpen</animation>',
-        '<itemlayout width="912" height="108">', _source_row(False), "</itemlayout>",
-        '<focusedlayout width="912" height="108">', _source_row(True), "</focusedlayout>",
+        *_source_layouts(),
         "</control>",
-        lbl(944, 1012, 912, 40, "font12", INK3, _addon(30525), align="right"),
     )
 
 

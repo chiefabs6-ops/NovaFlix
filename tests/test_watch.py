@@ -303,7 +303,7 @@ def test_source_drawer_counts_and_title_details(monkeypatch):
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
     assert seen.get("count") == "1 source"
     assert seen.get("sub", "").startswith("Best quality")
-    assert seen.get("meta") and "Movie" in seen["meta"]
+    assert seen.get("meta", "").startswith("★ ") and "2021" in seen["meta"]
 
 
 def test_quality_chip_chosen_on_the_row_needs_no_menu(monkeypatch):
@@ -330,3 +330,71 @@ def test_quality_chip_chosen_on_the_row_needs_no_menu(monkeypatch):
     assert not any(d.xml_file == "novaflix-menu.xml" for d in xbmcgui.xml_dialogs)  # no quality pop-up
     assert "Dune.2021.1080p.BluRay.x264-GRP.mkv" in shown[1]
     assert "Dune.2021.2160p.WEB-DL.DV.x265-GRP.mkv" not in shown[1]
+
+
+# -- Visual ideas, Task 6: best pick and quality groups --------------------------------------------
+
+def _cand(name, origin="torrentio"):
+    from resources.lib.models import Candidate
+    from resources.lib.sources import quality
+    c = Candidate(origin=origin, release_name=name, file_name=name + ".mkv", size_bytes=10_000_000_000)
+    c.quality = quality.parse(name)
+    return c
+
+
+def test_best_pick_is_first_ready_and_groups_have_headings():
+    from resources.lib.sources import precheck, ranking
+    from resources.lib.views import sources
+    uhd_ready, uhd_dl, uhd_ready2 = _cand("A.2160p.WEB"), _cand("B.2160p.WEB"), _cand("C.2160p.WEB")
+    fhd1, fhd2 = _cand("D.1080p.WEB"), _cand("E.1080p.WEB")
+    R, D = precheck.READY, precheck.DOWNLOAD
+    listed = [(fhd1, R), (uhd_dl, D), (uhd_ready, R), (uhd_ready2, R), (fhd2, R)]
+    ordered, extras = sources.best_and_groups(listed, ranking.BEST, sources.ALL_TIERS)
+    assert [c.release_name[0] for c, _ in ordered] == ["D", "B", "A", "C", "E"]  # best (first ready), then 4K, 1080p
+    assert extras[0]["layout"] == "best" and extras[0]["chips"][0] == "1080p"
+    assert (extras[1]["layout"], extras[1]["heading"]) == ("first", "4K · 3")
+    assert [e.get("layout", "") for e in extras[2:4]] == ["", ""]
+    assert (extras[4]["layout"], extras[4]["heading"]) == ("first", "1080p · 1 more")
+    assert extras[1]["details"] == "10.0 GB"
+
+
+def test_no_best_pick_without_a_ready_source_and_no_groups_on_other_orders():
+    from resources.lib.sources import precheck, ranking
+    from resources.lib.views import sources
+    listed = [(_cand("A.2160p.WEB"), precheck.DOWNLOAD), (_cand("B.1080p.WEB"), None)]
+    ordered, extras = sources.best_and_groups(listed, ranking.BEST, sources.ALL_TIERS)
+    assert [e["layout"] for e in extras] == ["first", "first"] and extras[0]["heading"] == "4K · 1"
+    same, flat = sources.best_and_groups(listed, ranking.SIZE, sources.ALL_TIERS)
+    assert same == listed and all("layout" not in e for e in flat)
+    same, flat = sources.best_and_groups(listed, ranking.BEST, "uhd")
+    assert all("layout" not in e for e in flat)
+
+
+def test_styled_list_shows_the_best_pick_and_group_headings(monkeypatch):
+    uhd, fhd = "c" * 40, "d" * 40
+    xbmcaddon.settings["novaflix_look"] = True
+    Net(FakeTorBox(cached=(uhd, fhd)), [
+        stream(fhd, "Dune.2021.1080p.BluRay.x264-GRP", "Dune.2021.1080p.BluRay.x264-GRP.mkv"),
+        stream(uhd, "Dune.2021.2160p.WEB-DL.DV.x265-GRP", "Dune.2021.2160p.WEB-DL.DV.x265-GRP.mkv")])
+    seen = []
+
+    def look(window):
+        seen.extend((i.getLabel(), dict(i.properties)) for i in window.entries)
+        window.onAction(xbmcgui.Action(92))
+    xbmcgui.modal_scripts.append(look)
+    router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
+    sources = [(label, p) for label, p in seen if p.get("kind") == "source" and p.get("status") != "action"]
+    (best_label, best), (_, second) = sources[0], sources[1]
+    assert best_label.startswith("Dune.2021.2160p") and best["layout"] == "best"
+    assert [best[f"chip{n}"] for n in range(3)] == ["4K", "Dolby Vision", "HDR"]
+    assert second["layout"] == "first" and second["heading"] == "1080p · 1"
+    assert best["best_label"] == "Best pick" and best["ready_label"] == "Ready to play"
+
+
+def test_source_meta_names_the_episode():
+    from resources.lib import media
+    from resources.lib.views import watch
+    title = media.Title(media_type="tv", tmdb_id=1, title="Show")
+    ep = media.Episode(tmdb_id=1, season=1, number=2, title="Theseus", runtime_min=48)
+    assert watch.source_meta(title, 1, 2, ep) == "S1 E2 · Theseus · 48 min"
+    assert watch.source_meta(title, 1, 3, None) == "S1 E3"

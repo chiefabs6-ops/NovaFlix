@@ -54,6 +54,8 @@ class Card:
     progress: str = ""     # posters: "0"-"100" of a started film or episode (a bar on the card)
     news: str = ""         # My List: "New episode · S2 E5" in front of the details
     logo: str = ""         # Home peek: the title's logo when its details are saved
+    layout: str = ""       # source rows: "best" (the best pick) or "first" (first of a quality group, with `heading`)
+    heading: str = ""
 
 
 def clock(seconds):

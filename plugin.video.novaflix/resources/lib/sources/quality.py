@@ -311,3 +311,29 @@ def summary(q):
     audio = " ".join(q.audio[:2] + ([q.channels] if q.channels else []))
     parts.append(audio or None)
     return [p for p in parts if p]
+
+
+RESOLUTION_CHIPS = {"2160p": "4K", "4320p": "8K"}
+
+
+def size_text(n):
+    """"18.4 GB" / "650 MB"; None when unknown."""
+    if not n:
+        return None
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+def chips(q, size_bytes, channels=False):
+    """Board 3: short labels for a source, in order: resolution ("4K" for 2160p), "Dolby Vision", "HDR",
+    "Atmos", the channels (with `channels`) and the size. Unknown parts are left out."""
+    out = [RESOLUTION_CHIPS.get(q.resolution, q.resolution)]
+    if "DV" in q.hdr:
+        out.append("Dolby Vision")
+    if q.hdr:  # Dolby Vision is HDR too (and DV releases nearly always carry an HDR10 layer)
+        out.append("HDR")
+    if "Atmos" in q.audio:
+        out.append("Atmos")
+    if channels:
+        out.append(q.channels)
+    out.append(size_text(size_bytes))
+    return [c for c in out if c]

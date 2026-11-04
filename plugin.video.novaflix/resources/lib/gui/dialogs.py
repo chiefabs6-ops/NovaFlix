@@ -113,7 +113,7 @@ class _MenuWindow(_ListWindow):
     list_id = ids.MENU_LIST
 
 
-def pick_source(heading, rows, focus=0):
+def pick_source(heading, rows, focus=0, extras=None):
     window = _SourcesWindow("novaflix-sources.xml", _path(), "Default", "1080i")
     window.setProperty("heading", heading)
     # the title being played, set by views/watch.py while its source list is open
@@ -129,7 +129,17 @@ def pick_source(heading, rows, focus=0):
     tabs = tabs[:len(rows_cards)]
     for card, tab in zip(rows_cards, tabs):
         card.kind, card.label, card.chips = "tabs", tab["title"], tuple(tab["chips"])
+    for card, extra in zip(rows_cards, extras or []):
+        if extra.get("details"):
+            card.details = extra["details"]
+        card.layout, card.heading = extra.get("layout", ""), extra.get("heading", "")
+        if card.layout == "best":
+            card.chips = tuple(extra.get("chips", ()))
     window.entries = items.to_listitems(rows_cards)
+    for item, card in zip(window.entries, rows_cards):
+        if card.layout == "best":
+            item.setProperty("best_label", ui.string(30551))
+            item.setProperty("ready_label", ui.string(30193))
     window.tabs, window.cursor = tabs, [tab["open"] for tab in tabs]
     for item, tab in zip(window.entries, tabs):
         item.setProperty("chip_open", str(tab["open"]))

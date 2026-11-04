@@ -115,12 +115,13 @@ def menu(heading, options):
     return select(heading, options)
 
 
-def select_details(heading, rows, focus=0):
+def select_details(heading, rows, focus=0, extras=None):
     """Two-line select dialog (DEC-021). rows: [(line1, line2)]; focus: the row selected first.
+    extras: per row, what NovaFlix's own source list draws beyond the two lines (best pick, group headings).
     Returns index or -1."""
     if styled():
         from resources.lib.gui import dialogs
-        return dialogs.pick_source(heading, rows, focus)
+        return dialogs.pick_source(heading, rows, focus, extras)
     items = []
     for line1, line2 in rows:
         item = xbmcgui.ListItem(label=line1, label2=line2, offscreen=True)

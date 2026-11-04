@@ -451,3 +451,19 @@ def test_search_screen_controls_and_paths():
     assert "ListItem.Label2" in films  # the year under the poster
     text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
     assert "String.IsEqual(Window.Property(view),search)" in text
+
+
+def test_source_list_has_best_pick_group_and_tab_layouts():
+    """Board 3: conditional row layouts for the best pick (196), a group's first row (136), tab rows (62)."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-sources.xml")).getroot()
+    sources = next(c for c in root.iter("control") if c.get("id") == str(ids.SOURCES_LIST))
+    heights = {(l.get("condition") or ""): int(l.get("height")) for l in sources.findall("itemlayout")}
+    assert heights["String.IsEqual(ListItem.Property(layout),best)"] == 196
+    assert heights["String.IsEqual(ListItem.Property(layout),first)"] == 136
+    assert heights["String.IsEqual(ListItem.Property(kind),tabs)"] == 62
+    assert heights[""] == 92
+    assert int(sources.findtext("top")) <= 64
+    text = open(os.path.join(LAYOUTS, "novaflix-sources.xml"), encoding="utf-8").read()
+    for prop in ("best_label", "ready_label", "heading", "chip4"):
+        assert f"ListItem.Property({prop})" in text
+    assert "av-shade-panel.png" in text and "Window.Property(count)" not in text

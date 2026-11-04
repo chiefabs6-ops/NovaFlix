@@ -195,3 +195,14 @@ def test_other_year_for_movies():
     assert year_of("Movie.1080p.WEB-DL", 2026) is None          # no year stated: never marked
     assert year_of("Movie.2026.1920x1080.WEB", 2026) is None    # a size is not a year
     assert year_of("Dune.1984.1080p.BluRay", None) is None      # TV / unknown year: never marked
+
+
+# -- Visual ideas, Task 6: chips for the source list ----------------------------------------------
+
+def test_quality_chips():
+    q = quality.parse("Show.S01E02.2160p.WEB-DL.DV.HDR.DDP5.1.Atmos-GRP")
+    assert quality.chips(q, 18_400_000_000) == ["4K", "Dolby Vision", "HDR", "Atmos", "18.4 GB"]
+    plain = quality.parse("Show.S01E02.1080p.WEB.x264-GRP")
+    assert quality.chips(plain, 1_600_000_000) == ["1080p", "1.6 GB"]
+    assert quality.chips(quality.parse("Show.S01E02.1080p.WEB.DDP5.1.x264"), None, channels=True) == ["1080p", "5.1"]
+    assert quality.chips(quality.Quality(), 650_000_000) == ["650 MB"]

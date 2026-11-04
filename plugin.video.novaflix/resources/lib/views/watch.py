@@ -85,6 +85,13 @@ def _number(value):
     return int(value) if value not in (None, "") else None
 
 
+def source_meta(title, season, episode, found):
+    """Board 3: "S1 E2 · Episode title · 48 min" under the title in the source list (what is known)."""
+    parts = [f"S{season} E{episode}", found.title if found else None,
+             ui.string(30258) % found.runtime_min if found and found.runtime_min else None]
+    return " · ".join(p for p in parts if p)
+
+
 def _choose(request):
     params = request.params
     media_type, tmdb_id = params["type"], int(params["id"])
@@ -114,7 +121,12 @@ def _choose(request):
     ui.set_window_property("novaflix.source_title", title.title)  # the source drawer names what is played
     ui.set_window_property("novaflix.source_art", title.backdrop or "")
     from resources.lib.gui import cards
-    ui.set_window_property("novaflix.source_meta", cards.title_meta(title, ui.string))
+    if title.is_movie:
+        meta = cards.title_meta_line(title, ui.string)
+    else:
+        saved = library.cached_season_episodes(title, season) or []
+        meta = source_meta(title, season, episode, next((e for e in saved if e.number == episode), None))
+    ui.set_window_property("novaflix.source_meta", meta)
     try:
         return sources.pick_source(
             request, service.client(), wanted, kept, filters, False, last_group, last_resolution, heading_base,
