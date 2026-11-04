@@ -1069,11 +1069,16 @@ def _source_body(focused):
     """A row, 84 px: a source (name, details line, its status in colour on the right), an action (plain words)
     or a quality group's heading (grey words, no card)."""
     width, height = ROW_W, 84
-    card = [img(0, 0, width, height, "av-r10.png", S3 if focused else S2, border=10)]
+    # the list draws its selected row this way even while focus is elsewhere: the ring and the lighter card
+    # only while the list itself has focus
+    me = "Control.HasFocus(600)" if focused else "false"
+    card = [img(0, 0, width, height, "av-r10.png", S2, border=10, visible=neg(me))]
     if focused:
-        card.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
+        card += [img(0, 0, width, height, "av-r10.png", S3, border=10, visible=me),
+                 img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10, visible=me)]
     card += [
-        lbl(24, 0, width - 48, height, "font12", INK if focused else INK2, "[B]$INFO[ListItem.Label][/B]", visible=ACTION),
+        lbl(24, 0, width - 48, height, "font12", INK2, "[B]$INFO[ListItem.Label][/B]", visible=f"{ACTION} + {neg(me)}"),
+        lbl(24, 0, width - 48, height, "font12", INK, "[B]$INFO[ListItem.Label][/B]", visible=f"{ACTION} + {me}"),
         group(0, 0, width, height, lines(
             lbl(24, 8, width - 250, 40, "font12", INK, "$INFO[ListItem.Label]",
                 extra="<scroll>true</scroll>" if focused else ""),
@@ -1092,8 +1097,9 @@ def _best_row(focused):
     """Board 3: the best pick, 176 px: a white play circle, BEST PICK and Ready to play, the name, its chips."""
     width, height = ROW_W, 176
     body = [img(0, 0, width, height, "av-r10.png", S3, border=10)]
-    if focused:
-        body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10))
+    if focused:  # its one row is always the selected one: the ring only while the best pick has focus
+        body.append(img(-3, -3, width + 6, height + 6, "av-r10-ring.png", CYAN, border=10,
+                        visible="Control.HasFocus(601)"))
     body += [
         img(28, 42, 92, 92, "av-circle92.png", INK),  # drawn at its own size: a stretched dot was blocky
         img(52, 66, 44, 44, "av-icon-play_arrow.png", GROUND),

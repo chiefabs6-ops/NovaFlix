@@ -202,8 +202,11 @@ def test_zoom_animations_centre_on_the_control(name):
             assert anim.get("center") == "auto", f"{name}: zoom centre {anim.get('center')}"
 
 
-def test_card_focus_rings_only_show_while_their_list_has_focus():
-    root = _app_root()
+@pytest.mark.parametrize("name", ["novaflix-app.xml", "novaflix-sources.xml"])
+def test_card_focus_rings_only_show_while_their_list_has_focus(name):
+    """A list draws its selected row with the focused layout even without focus: the best pick looked
+    always selected (owner, 2026-11-04)."""
+    root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
     for container in root.iter("control"):
         if container.get("type") not in ("list", "panel") or container.get("id") in ("100",):
             continue
