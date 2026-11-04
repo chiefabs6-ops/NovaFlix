@@ -53,6 +53,7 @@ class Card:
     state: str = ""        # chips: default / set / reset
     progress: str = ""     # posters: "0"-"100" of a started film or episode (a bar on the card)
     news: str = ""         # My List: "New episode · S2 E5" in front of the details
+    logo: str = ""         # Home peek: the title's logo when its details are saved
 
 
 def clock(seconds):
@@ -153,6 +154,32 @@ def title_card(title, text=None):
         card.kind_label = text(30429) if title.is_movie else text(30430)
         card.meta_line = title_meta_line(title, text)
     return card
+
+
+def continue_tag(kind, air_date, today):
+    """Board 2: a Continue Watching card's tag. kind: "progress" (an episode started), "next" (the episode after a
+    watched one), "upcoming" (announced, not aired) or "movie". New wins over Up next when it aired this week."""
+    import datetime
+    if kind in ("movie", ""):
+        return ""
+    if kind == "upcoming":
+        return "upcoming"
+    try:
+        ago = (today - datetime.date.fromisoformat(air_date)).days if air_date else None
+    except ValueError:
+        ago = None
+    if ago is not None and 0 <= ago <= NEW_DAYS:
+        return "new"
+    return "next" if kind == "next" else ""
+
+
+def continue_details(card, title, text):
+    """The focused card's details for the Home peek: plot, one line of details, the full-screen picture."""
+    card.plot = cut(title.overview, PEEK_PLOT_MAX)
+    card.meta_line = title_meta_line(title, text)
+    card.backdrop = title.backdrop or ""
+    card.logo = title.logo or ""
+    card.kind_label = text(30429) if title.is_movie else text(30430)
 
 
 def title_continue_card(row, next_ref, text, upcoming=None):

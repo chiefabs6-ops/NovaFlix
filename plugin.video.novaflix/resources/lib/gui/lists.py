@@ -203,33 +203,71 @@ def _tag_new(card, title, history, today):
 def _continue_cards(network):
     """Started titles, newest first. A watched episode offers the next aired one (network) or opens
     the title page (saved data only); a caught-up show and a watched movie are left out."""
+    import datetime
     from resources.lib.sources import availability
-    library = Library() if network else None
+    library = Library()
+    online = network and library.has_token
+    today = datetime.date.today()
     out = []
     for row in WatchHistory(paths.profile_dir()).continue_watching():
         next_ref, upcoming = None, None
-        if row["watched"]:
-            if row["media_type"] == media.MOVIE:
-                continue
-            if library is not None and library.has_token:
-                try:
-                    title = library.title(row["media_type"], row["tmdb_id"])
-                    next_ref = library.next_episode(title, row["season"], row["episode"])
-                except errors.NovaFlixError as exc:
-                    log.warning(f"continue watching: next of {row['media_type']}:{row['tmdb_id']} unknown: {exc}")
-                    next_ref = ()  # unknown: open the title page
-                else:
-                    if next_ref is None:
-                        upcoming = _next_air(title, row)
-                        if upcoming is None:
-                            continue  # caught up
+        if row["watched"] and row["media_type"] == media.MOVIE:
+            continue
+        title = _continue_title(library, row, online)
+        if row["watched"] and online:
+            try:
+                if title is None:
+                    raise errors.NovaFlixError("no details")
+                next_ref = library.next_episode(title, row["season"], row["episode"])
+            except errors.NovaFlixError as exc:
+                log.warning(f"continue watching: next of {row['media_type']}:{row['tmdb_id']} unknown: {exc}")
+                next_ref = ()  # unknown: open the title page
+            else:
+                if next_ref is None:
+                    upcoming = _next_air(title, row)
+                    if upcoming is None:
+                        continue  # caught up
         card = cards.title_continue_card(row, next_ref or None, ui.string, upcoming)
+        if title is not None:
+            cards.continue_details(card, title, ui.string)
+            kind, ref = _continue_kind(row, next_ref, upcoming)
+            air = _air_date(library, title, ref) if ref else None
+            card.tag = cards.continue_tag(kind, air, today)
+            card.tag_label = ui.string(cards.TAG_STRINGS[card.tag]) if card.tag else ""
         if card.check:
             known = availability.cached(*card.check)  # saved result: no search needed
             if known is not None:
                 cards.apply_availability(card, known, ui.string)
         out.append(card)
     return out
+
+
+def _continue_title(library, row, online):
+    """The title's details: from TMDB (cached for a day) when online, else only what is saved."""
+    try:
+        if online:
+            return library.title(row["media_type"], row["tmdb_id"])
+        return library.cached_title(row["media_type"], row["tmdb_id"])
+    except errors.NovaFlixError as exc:
+        log.warning(f"continue watching: details of {row['media_type']}:{row['tmdb_id']}: {exc}")
+        return None
+
+
+def _continue_kind(row, next_ref, upcoming):
+    """(kind for cards.continue_tag, the (season, episode) the card is about or None)."""
+    if row["media_type"] == media.MOVIE:
+        return "movie", None
+    if not row["watched"]:
+        return "progress", (row["season"], row["episode"])
+    if next_ref:
+        return "next", tuple(next_ref)
+    return ("upcoming", None) if upcoming else ("", None)
+
+
+def _air_date(library, title, ref):
+    """The episode's air date from the saved season (never the network); None when not saved."""
+    episodes = library.cached_season_episodes(title, ref[0]) or []
+    return next((e.air_date for e in episodes if e.number == ref[1]), None)
 
 
 def _next_air(title, row):
@@ -292,10 +330,26 @@ def hero_logos(titles):
 
 def home_row(key):
     page = load(key, chips=False)  # the chips belong to the grid
+    _saved_logos(page.cards)
     if len(page.cards) > ROW_LIMIT or page.more:
         grid_key = "continue" if key == "continue:local" else key
         page.cards = page.cards[:ROW_LIMIT] + [cards.more_card(grid_key, ui.string)]
     return page
+
+
+def _saved_logos(row):
+    """Board 2: Home peek logos for the cards whose details are already saved (no network)."""
+    library = Library()
+    for card in row:
+        if card.logo or not (card.action and card.action[0] in ("title", "watch")):
+            continue
+        try:
+            saved = library.cached_title(card.action[1], card.action[2])
+        except Exception as exc:  # noqa: BLE001 - a logo is decoration
+            log.warning(f"home logo {card.action[1]}:{card.action[2]}: {type(exc).__name__}")
+            continue
+        if saved and saved.logo:
+            card.logo = saved.logo
 
 
 def more_like_this(media_type, tmdb_id):

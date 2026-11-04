@@ -349,3 +349,24 @@ def test_my_list_new_episode_first_and_tagged(monkeypatch):
     assert by["Soon"].tag == "upcoming" and by["Soon"].tag_label == "Upcoming"
     assert by["Seen"].tag == "" and by["Film"].tag == ""
     assert by["Film"].progress == "60" and by["Fresh"].progress == "0"
+
+
+# -- Visual ideas, Task 4: Continue Watching carries the peek's details ---------------------------
+
+def test_continue_card_has_peek_details():
+    net()
+    _history(started=(1, 2))
+    card = lists.load("continue").cards[0]
+    raw = fixture("tmdb/tv_1396.json")
+    assert card.plot and card.meta_line.startswith("★ ") and " · 5 seasons · " in card.meta_line
+    assert card.backdrop.endswith(raw["backdrop_path"]) and card.tag == ""
+
+
+def test_home_row_cards_take_saved_logos(monkeypatch):
+    from resources.lib.metadata.library import Library
+    many = [media.Title(media_type="tv", tmdb_id=i, title=f"T{i}") for i in (1, 2)]
+    monkeypatch.setattr(Library, "browse", lambda self, name, filters, page=1: (many, False))
+    monkeypatch.setattr(Library, "cached_title", lambda self, mt, i: media.Title(media_type=mt, tmdb_id=i, title="x",
+                                                                                 logo="L1.png") if i == 1 else None)
+    row = lists.home_row("popular_tv")
+    assert [c.logo for c in row.cards] == ["L1.png", ""]

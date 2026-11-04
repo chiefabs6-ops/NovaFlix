@@ -289,11 +289,11 @@ def wide_card(width, height, focused, episode=False, cid=None):
         f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
         '<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible></control>',
     ]
-    if episode:  # tags: Up next (cyan), New (green), Upcoming (grey, card dimmed)
+    if episode:  # an announced episode, not aired yet: dimmed
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",
                            visible="String.IsEqual(ListItem.Property(tag),upcoming)"
                            ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
-        body += tag_pill(14, 14)
+    body += tag_pill(14, 14)  # Up next (cyan), New (green), Upcoming (grey)
     if episode:  # watched episodes: dimmed, with a check
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible="String.IsEqual(ListItem.Property(watched),true)"
                            ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
@@ -402,10 +402,46 @@ def _row_title(n, top):
                      visible=f"!String.IsEmpty(Window.Property(row{n}_status))"))
 
 
+HOME_ROW_IDS = (300, 310, 320, 330)
+
+
+def _fade_above(rid):
+    """A row hides while a row below it has focus (the peek sits where it would be)."""
+    below = " | ".join(f"Control.HasFocus({b})" for b in HOME_ROW_IDS if b > rid)
+    return (f'<animation effect="fade" start="100" end="0" time="200" condition="{below}" '
+            'reversible="true">Conditional</animation>')
+
+
+def home_peeks():
+    """Board 2: per row, the focused card's picture, row name, logo (or name), one line of details and plot."""
+    out = []
+    for n, rid in enumerate(HOME_ROW_IDS):
+        item = f"Container({rid}).ListItem"
+        has_logo = f"!String.IsEmpty({item}.Property(logo))"
+        out.append(group(0, 0, 1920, 1080, lines(
+            img(0, 0, 1920, 1080, f"$INFO[{item}.Art(fanart)]",
+                extra="<aspectratio>scale</aspectratio><fadetime>300</fadetime>").replace(
+                "<texture>", '<texture background="true">'),
+            img(0, 0, 1920, 1080, "av-vignette.png"),
+            img(0, 0, 1920, 1080, "av-shade-hero.png"),
+            img(0, 0, 1920, 1080, "av-shade-bottom.png"),
+            lbl(X, 120, 1000, 36, "font12", CYAN_HI, f"[B]$INFO[Window.Property(row{n}_title)][/B]"),
+            img(X, 164, 760, 125, f"$INFO[{item}.Property(logo)]", visible=has_logo,
+                extra='<aspectratio align="left" aligny="bottom">keep</aspectratio><fadetime>300</fadetime>').replace(
+                "<texture>", '<texture background="true">'),
+            lbl(X, 164, 1300, 125, "font52_title", INK, f"$INFO[{item}.Label]", aligny="bottom", visible=neg(has_logo)),
+            lbl(X, 300, 1500, 40, "font12", INK2, f"$INFO[{item}.Property(meta_line)]"),
+            f'<control type="textbox"><left>{X}</left><top>348</top><width>960</width><height>70</height>'
+            f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[{item}.Property(plot)]</label></control>',
+        ), visible=f"Control.HasFocus({rid})",
+            extra='<animation effect="fade" time="200">VisibleChange</animation>'))
+    return out
+
+
 def home():
     has_art = "!String.IsEmpty(Window.Property(hero_art))"
     logo = "!String.IsEmpty(Window.Property(hero_logo))"
-    rows_focus = "[Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)]"
+    rows_focus = "[Control.HasFocus(300) | Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)]"
     hero = lines(
         lbl(X, 160, 1000, 36, "font12", CYAN_HI, "[B]$INFO[Window.Property(featured)][/B]",
             visible="!String.IsEmpty(Window.Property(hero_title))"),
@@ -438,13 +474,14 @@ def home():
     rows = lines(
         group(0, 0, 1920, 330, lines(_row_title(0, 6), card_list(300, X - PAD, 50, 1920 - X + PAD, "wide",
                                                                  _nav(left=100, up=HERO_UP, down=310))),
-              visible=HAS_CONTINUE),
+              visible=HAS_CONTINUE, extra=_fade_above(300)),
         group(0, 0, 1920, 420, lines(_row_title(1, 16), card_list(
             310, X - PAD, 60, 1920 - X + PAD, "poster",
             _nav(left=100, up=[(HAS_CONTINUE, 300), (f"!{HAS_CONTINUE} + {MANY_HEROES}", 204),
-                               (f"!{HAS_CONTINUE} + !{MANY_HEROES}", 201)], down=320)))),
+                               (f"!{HAS_CONTINUE} + !{MANY_HEROES}", 201)], down=320))), extra=_fade_above(310)),
         group(0, 0, 1920, 420, lines(_row_title(2, 16), card_list(320, X - PAD, 60, 1920 - X + PAD, "poster",
-                                                                  _nav(left=100, up=310, down=330)))),
+                                                                  _nav(left=100, up=310, down=330))),
+              extra=_fade_above(320)),
         group(0, 0, 1920, 420, lines(_row_title(3, 16), card_list(330, X - PAD, 60, 1920 - X + PAD, "poster",
                                                                   _nav(left=100, up=320)))),
     )
@@ -461,11 +498,19 @@ def home():
         img(0, 0, 1920, 1080, "av-vignette.png"),
         img(0, 0, 1920, 1080, "av-shade-hero.png"),
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
-        img(0, 0, 1920, 1080, "av-white.png", "D905070A", visible=rows_focus,
-            extra='<animation effect="fade" time="250">VisibleChange</animation>'),
+        '<!-- board 2: with a row focused, its focused card shows above the rows -->',
+        *home_peeks(),
         f'<control type="grouplist"><left>0</left><top>0</top><width>1920</width><height>1080</height>'
-        '<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="quadratic" easing="out">260</scrolltime>',
-        group(0, 0, 1920, 690, hero, visible="String.IsEmpty(Window.Property(offline))"),
+        '<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="quadratic" easing="out">260</scrolltime>'
+        # the focused row's title lands at y 470 under the peek
+        '<animation effect="slide" start="0,0" end="0,-220" time="260" tween="quadratic" easing="out" '
+        'condition="Control.HasFocus(300)" reversible="true">Conditional</animation>'
+        '<animation effect="slide" start="0,0" end="0,-190" time="260" tween="quadratic" easing="out" '
+        'condition="Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)" '
+        'reversible="true">Conditional</animation>',
+        group(0, 0, 1920, 690, hero, visible="String.IsEmpty(Window.Property(offline))",
+              extra='<animation effect="fade" start="100" end="0" time="200" '
+                    f'condition="{rows_focus}" reversible="true">Conditional</animation>'),
         rows,
         "</control>",
         '<!-- first load: the page\'s own shapes, softly pulsing -->',

@@ -185,3 +185,18 @@ def test_episode_card_focus_details():
     assert card.backdrop == "https://image.tmdb.org/t/p/w1280/a.jpg"
     bare = cards.title_episode_card(_show(backdrop="B"), media.Episode(tmdb_id=1, season=1, number=3), None, _text)
     assert (bare.meta_line, bare.backdrop, bare.ep_title) == ("", "B", "Episode 3")
+
+
+# -- Visual ideas, Task 4: Continue Watching tags -------------------------------------------------
+
+def test_continue_tag():
+    import datetime
+    today = datetime.date(2026, 11, 4)
+    assert cards.continue_tag("progress", "2026-11-02", today) == "new"
+    assert cards.continue_tag("progress", "2026-10-01", today) == ""
+    assert cards.continue_tag("next", "2026-10-01", today) == "next"
+    assert cards.continue_tag("next", "2026-11-01", today) == "new"
+    assert cards.continue_tag("upcoming", None, today) == "upcoming"
+    assert cards.continue_tag("movie", "2026-11-03", today) == ""
+    assert cards.continue_tag("progress", None, today) == ""
+    assert cards.continue_tag("next", "bad", today) == "next"

@@ -413,3 +413,23 @@ def test_my_list_tabs_and_poster_tags():
     assert "ListItem.Property(tag_label)" in card and "ListItem.Property(progress)" in card
     text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
     assert "Property(news)" in text
+
+
+def test_home_rows_mode_shows_a_peek_of_the_focused_card():
+    """Board 2: with a row focused the hero fades, a peek of that row's card shows on top, rows above it fade."""
+    root = _app_root()
+    text = open(os.path.join(LAYOUTS, "novaflix-app.xml"), encoding="utf-8").read()
+    for n, rid in enumerate((300, 310, 320, 330)):
+        assert f"$INFO[Container({rid}).ListItem.Property(meta_line)]" in text
+        assert f"$INFO[Window.Property(row{n}_title)]" in text
+        peeks = [g for g in root.iter("control") if g.get("type") == "group"
+                 and g.findtext("visible") == f"Control.HasFocus({rid})"
+                 and f"Container({rid}).ListItem.Property(logo)" in ET.tostring(g, encoding="unicode")]
+        assert peeks, rid
+    assert "D905070A" not in text
+    rows = next(c for c in root.iter("control") if c.get("type") == "grouplist"
+                and any("Control.HasFocus(300)" in (a.get("condition") or "") for a in c.findall("animation")))
+    assert rows is not None
+    card = ET.tostring(next(c for c in root.iter("control") if c.get("id") == "300").find("itemlayout"),
+                       encoding="unicode")
+    assert "ListItem.Property(tag_label)" in card
