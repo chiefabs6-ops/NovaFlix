@@ -565,3 +565,15 @@ def test_grid_tabs_fill_from_the_page(app, monkeypatch):
     app.window.getControl(ids.GRID_TABS).selectItem(1)
     app.window.onClick(ids.GRID_TABS)
     assert app.stack == ["mylist:movie"]
+
+
+
+def test_a_chip_with_no_results_says_so(app, monkeypatch):
+    """Review #4: a choice that leaves nothing shows the empty message, focus stays on the chips."""
+    chips = [Card(label="Sort", label2="Newest first", kind="chip", action=("chip", "popular_movies", "", "sort"))]
+    monkeypatch.setattr(lists, "load", lambda key, page_no=1, chips_=True: lists.Page("Popular movies", [], False,
+                                                                                       "Nothing here.", chips=chips))
+    select_sidebar(app, "popular_movies")
+    app.grid.chip_focus = "sort"
+    app.grid.load("popular_movies:sort=popular")
+    assert app.window.properties["grid_empty_hint"] == "Nothing here." and app.window.getFocusId() == ids.GRID_CHIPS

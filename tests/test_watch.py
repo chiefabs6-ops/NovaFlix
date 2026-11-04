@@ -448,3 +448,37 @@ def test_auto_watch_without_a_ready_source_shows_the_list(monkeypatch):
     xbmcgui.modal_scripts.append(lambda w: w.onAction(xbmcgui.Action(92)))
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631&auto=1"])
     assert any(d.xml_file == "novaflix-sources.xml" for d in xbmcgui.xml_dialogs)
+
+
+
+# -- final review fixes ------------------------------------------------------------------------------
+
+def test_stopped_search_is_not_saved_or_reported_as_a_failure(monkeypatch):
+    from resources.lib.storage.cache import Cache
+    from resources.lib.views import sources, watch
+    from resources.lib.sources import discovery
+    monkeypatch.setattr(discovery, "discover", lambda *a, **k: ({"torrentio": "ok", "rdcloud": "stopped"}, []))
+    from resources.lib import media
+    title = media.Title(media_type="movie", tmdb_id=9, title="X")
+    cache = Cache(paths.profile_dir())
+    watch.discover_and_save(None, title, None, None, None, cache, lambda: False)
+    assert cache.get(watch._cache_key(title, None, None)) is None
+    sources._report({"torrentio": "ok", "rdcloud": "stopped"})
+    assert not xbmcgui.notifications
+
+
+def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
+    from resources.lib.sources import precheck
+    from resources.lib.views import sources
+    seen = []
+    monkeypatch.setattr(precheck, "run", lambda *a, cancelled=None, **k: seen.append(cancelled()))
+
+    class Early:
+        def step(self, *a): pass
+        def set_found(self, *a): pass
+        def update(self, *a, **k): pass
+        def cancelled(self): return False
+        def found_early(self): return True
+        def close(self): pass
+    sources._precheck(object(), [], None, None, 2, "X", Early())
+    assert seen == [True]

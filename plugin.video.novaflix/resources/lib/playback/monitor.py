@@ -29,6 +29,7 @@ OPEN_SHOW_PROPERTY = "novaflix.open_show"  # End episode: "tv:1396" / "movie:438
 GUI_PROPERTY = "novaflix.gui"              # set while the NovaFlix window is open (gui/app.py)
 SKIP_SHOW_S = 10
 UPNEXT_SHOW_S = 20
+AUTOPLAY_WINDOW_S = 180  # Up next counts down and plays by itself only this close to the end (credits, last 90 s)
 STOP_WAIT_S = 10       # longest wait for Kodi's player to close before a transition gives up
 AUDIO_LANGUAGES = ["eng", None]            # settings: English, Kodi default
 AUDIO_LABELS = {"eng": 30212}
@@ -262,10 +263,13 @@ class PlaybackMonitor(xbmc.Player):
 
         def play():
             self._begin_transition("choose", session, url)
+        # Brought forward to a long last chapter, Up next only offers: the episode is not over yet.
+        near_end = session.duration - session.position <= AUTOPLAY_WINDOW_S
         self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30563), play,
                    now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=lambda: None,
-                   details=_saved_episode(session.tmdb_id, season, episode), on_expire=play)
-        self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
+                   details=_saved_episode(session.tmdb_id, season, episode), on_expire=play if near_end else None)
+        if near_end:
+            self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
 
     # -- transitions (Up next buttons) -------------------------------------------
 

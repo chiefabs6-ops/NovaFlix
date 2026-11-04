@@ -365,3 +365,15 @@ def test_cancel_hides_up_next_and_nothing_plays(mon):
     play_to(mon, LENGTH - 60, 30)
     mon.tick(31)
     assert NEXT_URL not in xbmc.builtins_executed and xbmc.Player.stops == 0
+
+
+def test_early_up_next_has_no_countdown_and_never_plays_by_itself(mon):
+    """Review #1: Up next brought forward to a last chapter minutes before the end must not stop the episode."""
+    start(mon)
+    mon.session.upnext_at = LENGTH - 500
+    play_to(mon, LENGTH - 500, 0)
+    dialog = xbmcgui.xml_dialogs[-1]
+    assert dialog.properties["button"] == "Play now" and dialog.properties.get("seconds", "") == ""
+    play_to(mon, LENGTH - 470, 30)
+    mon.tick(31)
+    assert xbmc.Player.stops == 0 and NEXT_URL not in xbmc.builtins_executed

@@ -39,8 +39,8 @@ def discover_and_save(wanted, title, season, episode, found_settings, cache, can
     """Search the providers and save the result where the source list and availability read it."""
     outcomes, candidates = discovery.discover(wanted, found_settings, service.client(), cancelled=cancelled,
                                               on_done=on_done, stop=stop)
-    # Don't cache an all-failed result: next open should try again.
-    if any(v in ("ok", "empty") for v in outcomes.values()):
+    # Don't cache an all-failed result, nor one cut short by "Show what's found": next open should search again.
+    if any(v in ("ok", "empty") for v in outcomes.values()) and "stopped" not in outcomes.values():
         cache.set(_cache_key(title, season, episode),
                   {"candidates": [c.to_dict() for c in candidates], "outcomes": outcomes}, CANDIDATE_TTL)
     return outcomes, candidates
@@ -50,7 +50,7 @@ def step_result(outcome, count):
     """Board 7: what a provider's row says once it answered."""
     if outcome == "ok":
         return ui.string(30556) % count
-    return ui.string({"empty": 30562, "skipped": 30559}.get(outcome, 30560))
+    return ui.string({"empty": 30562, "skipped": 30559, "stopped": 30564}.get(outcome, 30560))
 
 
 def _find(wanted, title, season, episode, found_settings, refresh):
@@ -131,27 +131,32 @@ def _choose(request):
     filters, found_settings = sources._settings()
     candidates, outcomes, progress = _find(wanted, title, season, episode, found_settings,
                                            params.get("refresh") == "1")
-    sources._report(outcomes)
-    tabs, hidden = language.tabs(candidates, title=wanted.titles)
-    kept = tabs[language.ENGLISH]
-    note = ui.string(30403) % hidden if hidden else None
-    row_note = None
-    if candidates and not any(tabs.values()):
-        # Not in English or Polish anywhere: list them all and say so plainly (owner, 2026-10-19).
-        kept, tabs, row_note = candidates, None, ui.string(30409)
-        spoken = _release_language(title, candidates, wanted.titles)
-        note = ui.string(30408) % spoken if spoken else ui.string(30441)
-    history = WatchHistory(paths.profile_dir())
-    last_group, last_resolution = history.last_choice(media_type, tmdb_id)
-    ui.set_window_property("novaflix.source_title", title.title)  # the source drawer names what is played
-    ui.set_window_property("novaflix.source_art", title.backdrop or "")
-    from resources.lib.gui import cards
-    if title.is_movie:
-        meta = cards.title_meta_line(title, ui.string)
-    else:
-        saved = library.cached_season_episodes(title, season) or []
-        meta = source_meta(title, season, episode, next((e for e in saved if e.number == episode), None))
-    ui.set_window_property("novaflix.source_meta", meta)
+    try:  # the finding-sources window closes if anything below fails before the list takes it over
+        sources._report(outcomes)
+        tabs, hidden = language.tabs(candidates, title=wanted.titles)
+        kept = tabs[language.ENGLISH]
+        note = ui.string(30403) % hidden if hidden else None
+        row_note = None
+        if candidates and not any(tabs.values()):
+            # Not in English or Polish anywhere: list them all and say so plainly (owner, 2026-10-19).
+            kept, tabs, row_note = candidates, None, ui.string(30409)
+            spoken = _release_language(title, candidates, wanted.titles)
+            note = ui.string(30408) % spoken if spoken else ui.string(30441)
+        history = WatchHistory(paths.profile_dir())
+        last_group, last_resolution = history.last_choice(media_type, tmdb_id)
+        ui.set_window_property("novaflix.source_title", title.title)  # the source drawer names what is played
+        ui.set_window_property("novaflix.source_art", title.backdrop or "")
+        from resources.lib.gui import cards
+        if title.is_movie:
+            meta = cards.title_meta_line(title, ui.string)
+        else:
+            saved = library.cached_season_episodes(title, season) or []
+            meta = source_meta(title, season, episode, next((e for e in saved if e.number == episode), None))
+        ui.set_window_property("novaflix.source_meta", meta)
+    except BaseException:
+        if progress is not None:
+            progress.close()
+        raise
     try:
         return sources.pick_source(
             request, service.client(), wanted, kept, filters, False, last_group, last_resolution, heading_base,

@@ -66,4 +66,5 @@ def test_discover_stop_keeps_results(monkeypatch):
                                          on_done=lambda name, outcome, n: done.append(name),
                                          stop=lambda: "torrentio" in done)
     release.set()
-    assert [c.release_name for c in found] == ["A"] and outcomes == {"rdcloud": "failed", "torrentio": "ok"}
+    assert [c.release_name for c in found] == ["A"] and outcomes == {"rdcloud": "stopped", "torrentio": "ok"}
+    assert "rdcloud" in done  # its row stops spinning too (review)

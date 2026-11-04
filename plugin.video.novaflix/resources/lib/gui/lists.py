@@ -60,7 +60,7 @@ def _titles_page(title, titles, more):
     return Page(title, [cards.title_card(t, ui.string) for t in titles], more, ui.string(30039), titles)
 
 
-def load(key, page=1, chips=True):
+def load(key, page=1, chips=True, limit=None):
     text = ui.string
     name, _, arg = key.partition(":")
     if name in browse.LISTS:
@@ -69,7 +69,7 @@ def load(key, page=1, chips=True):
         titles, more = _library().list(name, page)
         return _titles_page(text(TITLES[name]), titles, more)
     if name == "continue":
-        return Page(text(30001), _continue_cards(network=arg != "local"), False, text(30226))
+        return Page(text(30001), _continue_cards(network=arg != "local", limit=limit), False, text(30226))
     if name == "mylist":  # "mylist", "mylist:movie", "mylist:tv"
         return _my_list(arg)
     if name == "genres":  # "genres" / "genres:movie" for films, "genres:tv" for shows (one tab each)
@@ -206,7 +206,7 @@ def _tag_new(card, title, history, today):
             card.tag, card.tag_label = "upcoming", ui.string(cards.TAG_STRINGS["upcoming"])
 
 
-def _continue_cards(network):
+def _continue_cards(network, limit=None):
     """Started titles, newest first. A watched episode offers the next aired one (network) or opens
     the title page (saved data only); a caught-up show and a watched movie are left out."""
     import datetime
@@ -245,6 +245,8 @@ def _continue_cards(network):
             if known is not None:
                 cards.apply_availability(card, known, ui.string)
         out.append(card)
+        if limit and len(out) >= limit:
+            break  # Home shows a row's first cards only: the rest is never read
     return out
 
 
@@ -254,8 +256,8 @@ def _continue_title(library, row, online):
         if online:
             return library.title(row["media_type"], row["tmdb_id"])
         return library.cached_title(row["media_type"], row["tmdb_id"])
-    except errors.NovaFlixError as exc:
-        log.warning(f"continue watching: details of {row['media_type']}:{row['tmdb_id']}: {exc}")
+    except Exception as exc:  # noqa: BLE001 - one bad title leaves its card plain, never the whole row
+        log.warning(f"continue watching: details of {row['media_type']}:{row['tmdb_id']}: {type(exc).__name__}: {exc}")
         return None
 
 
@@ -335,8 +337,9 @@ def hero_logos(titles):
 
 
 def home_row(key):
-    page = load(key, chips=False)  # the chips belong to the grid
-    _saved_logos(page.cards)
+    page = load(key, chips=False, limit=ROW_LIMIT + 1)  # the chips belong to the grid; one more shows View All
+    if not key.startswith("continue"):
+        _saved_logos(page.cards)  # Continue Watching cards carry their logo from the title's details already
     if len(page.cards) > ROW_LIMIT or page.more:
         grid_key = "continue" if key == "continue:local" else key
         page.cards = page.cards[:ROW_LIMIT] + [cards.more_card(grid_key, ui.string)]

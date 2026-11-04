@@ -1129,3 +1129,7 @@ msgstr ""
 msgctxt "#30563"
 msgid "Play now"
 msgstr ""
+
+msgctxt "#30564"
+msgid "Skipped"
+msgstr ""

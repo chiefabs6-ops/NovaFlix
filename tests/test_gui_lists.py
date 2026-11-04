@@ -367,3 +367,22 @@ def test_home_row_cards_take_saved_logos(monkeypatch):
                                                                                  logo="L1.png") if i == 1 else None)
     row = lists.home_row("popular_tv")
     assert [c.logo for c in row.cards] == ["L1.png", ""]
+
+
+
+def test_home_continue_row_reads_only_what_it_shows(monkeypatch):
+    """Review #5: Home's row stops after ROW_LIMIT + 1 titles; a bad title is left out, not the whole row."""
+    rows = [dict(media_type="movie", tmdb_id=i, title=f"F{i}", poster=None, backdrop=None, year=None, season=0,
+                 episode=0, position_s=10, duration_s=100, watched=False, updated_at=i) for i in range(1, 40)]
+    monkeypatch.setattr(WatchHistory, "continue_watching", lambda self, limit=50: rows)
+    asked = []
+
+    def cached(self, mt, i):
+        asked.append(i)
+        if i == 2:
+            raise ValueError("bad json")
+        return None
+    from resources.lib.metadata.library import Library
+    monkeypatch.setattr(Library, "cached_title", cached)
+    row = lists.home_row("continue:local")
+    assert len(asked) <= lists.ROW_LIMIT + 2 and len(row.cards) == lists.ROW_LIMIT + 1  # 20 cards + View All

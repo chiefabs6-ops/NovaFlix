@@ -258,9 +258,13 @@ TAG_STRINGS = {"next": 30533, "new": 30534, "upcoming": 30535}
 def upcoming_episode_card(title, episode, text):
     """The season's next announced episode: dimmed, tagged Upcoming, with its air date."""
     label = f"{episode.number}. {episode.title}" if episode.title else text(30036) % episode.number
-    return Card(label=label, label2=text(30536) % episode.air_date, wide=episode.still or title.backdrop,
+    airs = text(30536) % episode.air_date
+    return Card(label=label, label2=airs, wide=episode.still or title.backdrop,
                 kind="episode", tag="upcoming", tag_label=text(30535),
-                action=("t_episode", title.tmdb_id, episode.season, episode.number))
+                action=("t_episode", title.tmdb_id, episode.season, episode.number),
+                plot=episode.overview or "", meta_line=airs, ep_heading=f"S{episode.season} · E{episode.number}",
+                ep_title=episode.title or text(30036) % episode.number,
+                backdrop=episode.still_hd or title.backdrop or "")
 
 
 def episode_tag(episode, watched, next_number, today):

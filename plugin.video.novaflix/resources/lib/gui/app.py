@@ -139,6 +139,8 @@ class GridView:
             w.setProperty("grid_peek", "true" if any(c.kind_label for c in page.cards) else "")
             self._fill_chips(page.chips)
             self._fill_tabs(page.tabs)
+            if not page.cards:
+                self._show_empty(page)
             if self.chips and self.chip_focus:
                 w.setFocusId(ids.GRID_CHIPS)
                 self.chip_focus = None
@@ -147,8 +149,6 @@ class GridView:
                 self.tab_focus = False
             elif page.cards:
                 w.setFocusId(self.cid)
-            else:
-                self._show_empty(page)
             if genre_tab(key) and page.cards:
                 tiles = list(page.cards)
                 self.app.loader.start({f"pictures:{key}": lambda: lists.genre_pictures(tiles)}, self._pictures)

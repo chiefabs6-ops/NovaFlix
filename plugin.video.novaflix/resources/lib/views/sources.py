@@ -147,7 +147,8 @@ def _precheck(rd, shown, wanted, cache, needed, heading, progress=None):
     else:
         progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
     try:
-        precheck.run(rd, shown, wanted, cache, needed=needed, cancelled=progress.cancelled,
+        precheck.run(rd, shown, wanted, cache, needed=needed,
+                     cancelled=lambda: progress.cancelled() or progress.found_early(),
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
         if not own:
             ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))

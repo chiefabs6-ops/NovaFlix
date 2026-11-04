@@ -200,3 +200,11 @@ def test_continue_tag():
     assert cards.continue_tag("movie", "2026-11-03", today) == ""
     assert cards.continue_tag("progress", None, today) == ""
     assert cards.continue_tag("next", "bad", today) == "next"
+
+
+
+def test_upcoming_card_has_focus_details():
+    from resources.lib import media
+    ep = media.Episode(tmdb_id=1, season=1, number=5, title="Fire", overview="Soon.", air_date="2026-11-10")
+    card = cards.upcoming_episode_card(_show(backdrop="B"), ep, _text)
+    assert (card.ep_heading, card.ep_title, card.plot, card.meta_line) == ("S1 · E5", "Fire", "Soon.", "Airs 2026-11-10")

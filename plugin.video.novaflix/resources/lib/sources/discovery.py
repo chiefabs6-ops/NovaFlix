@@ -18,6 +18,7 @@ PROVIDER_TIMEOUT = 12
 TOTAL_TIMEOUT = 15
 
 OK, EMPTY, FAILED, SKIPPED = "ok", "empty", "failed", "skipped"
+STOPPED = "stopped"  # still searching when the owner chose "Show what's found": not a failure, not saved
 
 
 @dataclass
@@ -104,10 +105,14 @@ def discover(wanted, settings, rd_client=None, cancelled=lambda: False, on_done=
         if not waiting or time.monotonic() >= deadline or cancelled() or stop():
             break
         next(iter(waiting.values())).join(0.2)
+    stopped = stop() and not cancelled()
+    for name in waiting:  # still searching: their rows stop spinning
+        if on_done:
+            on_done(name, STOPPED if stopped else FAILED, 0)
 
     outcomes, candidates = {}, []
     for name in jobs:
-        outcome, found = results.get(name, (FAILED, []))
+        outcome, found = results.get(name, (STOPPED if name in waiting and stopped else FAILED, []))
         if outcome == OK and not found:
             outcome = EMPTY
         outcomes[name] = outcome

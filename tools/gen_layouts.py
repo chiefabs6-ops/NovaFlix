@@ -914,7 +914,8 @@ TITLE_FIELDS = [(_addon(30510), "rating", 110), (_addon(30511), "year", 100),
                 ("$INFO[Window.Property(length_label)]", "length", 170), (_addon(30513), "genres", 420)]
 
 
-EP_FOCUS = "Control.HasFocus(510)"
+# an episode card has focus (a film's card has no episode details: the plot stays)
+EP_FOCUS = "Control.HasFocus(510) + !String.IsEmpty(Container(510).ListItem.Property(ep_title))"
 FADE_SWAP = '<animation effect="fade" time="200">VisibleChange</animation>'
 EP_ITEM = "Container(510).ListItem"
 
@@ -993,14 +994,14 @@ def show():
             f'<control type="textbox"><left>{X}</left><top>400</top><width>1100</width><height>102</height>'
             f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[Window.Property(plot)]</label>'
             '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll>'
-            f'<visible>!{EP_FOCUS}</visible>{FADE_SWAP}</control>',
+            f'<visible>![{EP_FOCUS}]</visible>{FADE_SWAP}</control>',
             episode_focus(),
             f'<control type="grouplist"><left>{X - 6}</left><top>554</top><width>1650</width><height>78</height>'
             '<orientation>horizontal</orientation><itemgap>8</itemgap>'
             + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>'
             # board 1: the buttons step back while the seasons or episodes have focus
             '<animation effect="fade" start="100" end="55" time="200" reversible="true" '
-            f'condition="{EP_FOCUS} | Control.HasFocus(503)">Conditional</animation>',
+            'condition="Control.HasFocus(510) | Control.HasFocus(503)">Conditional</animation>',
             row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True),
             row_button(501, 460, "$INFO[Window.Property(favourite_label)]", False, auto=True),
             row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,

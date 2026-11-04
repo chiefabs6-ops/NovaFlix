@@ -373,11 +373,12 @@ def test_title_episode_focus_block_shows_only_with_episodes_focused():
     root = ET.fromstring(text)
     blocks = [g for g in root.iter("control") if g.get("type") == "group"
               and "Container(510).ListItem.Property(ep_title)" in ET.tostring(g, encoding="unicode")
-              and g.findtext("visible") == "Control.HasFocus(510)"]
+              and g.findtext("visible") == "Control.HasFocus(510) + !String.IsEmpty(Container(510).ListItem.Property(ep_title))"]
     assert blocks, "no episode block shown on Control.HasFocus(510)"
     plot = next(c for c in root.iter("control") if c.get("type") == "textbox"
                 and c.findtext("label") == "$INFO[Window.Property(plot)]")
-    assert plot.findtext("visible") == "!Control.HasFocus(510)"
+    # a film's card (no episode details) keeps the plot in view (review #3)
+    assert plot.findtext("visible") == "![Control.HasFocus(510) + !String.IsEmpty(Container(510).ListItem.Property(ep_title))]"
     assert "$INFO[Window.Property(meta_line)]" in text and "Window.Property(avail_line)" not in text
     assert "$INFO[Container(510).ListItem.Art(fanart)]" in text
 
