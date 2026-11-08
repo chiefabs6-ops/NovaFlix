@@ -1133,3 +1133,39 @@ msgstr ""
 msgctxt "#30564"
 msgid "Skipped"
 msgstr ""
+
+msgctxt "#30565"
+msgid "Largest file to auto-pick"
+msgstr ""
+
+msgctxt "#30566"
+msgid "The best pick (and Up next's Play now) skips ready sources larger than this. They stay in the list to choose by hand. Automatic: 30 GB on Android devices such as a Fire TV Stick, no limit elsewhere."
+msgstr ""
+
+msgctxt "#30567"
+msgid "Automatic"
+msgstr ""
+
+msgctxt "#30568"
+msgid "No limit"
+msgstr ""
+
+msgctxt "#30569"
+msgid "15 GB"
+msgstr ""
+
+msgctxt "#30570"
+msgid "20 GB"
+msgstr ""
+
+msgctxt "#30571"
+msgid "30 GB"
+msgstr ""
+
+msgctxt "#30572"
+msgid "40 GB"
+msgstr ""
+
+msgctxt "#30573"
+msgid "60 GB"
+msgstr ""

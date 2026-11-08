@@ -6,6 +6,8 @@ The owner always picks. Unknown details are left out, never guessed.
 import json
 import re
 
+import xbmc
+
 from resources.lib import media, router
 from resources.lib.debrid import service
 from resources.lib.kodi import log, paths, ui
@@ -15,6 +17,11 @@ from resources.lib.storage.cache import Cache
 
 CANDIDATE_TTL = 3600
 MIN_RESOLUTIONS = [None, "480p", "720p", "1080p", "2160p"]
+# "Largest file to auto-pick" (owner, 2026-11-08): a Fire TV Stick 4K showed a black screen with sound on a
+# 4K REMUX (55-74 Mbps) and played a smaller file of the same film. Setting index -> GB; None = Automatic
+# (ANDROID_AUTO_CAP_GB on Android, no limit elsewhere); 0 = no limit.
+AUTO_PICK_CAPS = [None, 0, 15, 20, 30, 40, 60]
+ANDROID_AUTO_CAP_GB = 30
 ORIGIN_LABELS = {"rdcloud": "My account", "torrentio": "Torrentio"}
 
 
@@ -94,12 +101,26 @@ def _row_details(c, resolution=False):
     return " · ".join(p for p in warnings + parts if p)
 
 
-def best_and_groups(listed, sort, tier):
+def auto_pick_cap_gb(index):
+    """The "Largest file to auto-pick" setting as GB; 0 = no limit."""
+    cap = AUTO_PICK_CAPS[index] if 0 <= index < len(AUTO_PICK_CAPS) else 0
+    if cap is None:
+        return ANDROID_AUTO_CAP_GB if xbmc.getCondVisibility("System.Platform.Android") else 0
+    return cap
+
+
+def _fits(c, cap_gb):
+    """Unknown sizes always fit (DEC-023: unknown values are never filtered)."""
+    return not cap_gb or not c.size_bytes or c.size_bytes <= cap_gb * 1e9
+
+
+def best_and_groups(listed, sort, tier, cap_gb=0):
     """Board 3: on the All tab in Best order, the first ready source on top as the best pick, then the rest
-    grouped by quality (4K, 1080p, ...) with a heading on each group's first row. (rows, extras per row)."""
+    grouped by quality (4K, 1080p, ...) with a heading on each group's first row. (rows, extras per row).
+    cap_gb: a ready source larger than this is never the best pick (still listed); 0 = no limit."""
     if sort != ranking.BEST or tier != ALL_TIERS:
         return listed, [{"details": _row_details(c, resolution=True)} for c, _ in listed]
-    best = next((i for i, (c, status) in enumerate(listed) if _ready(c, status)), None)
+    best = next((i for i, (c, status) in enumerate(listed) if _ready(c, status) and _fits(c, cap_gb)), None)
     rest = [pair for i, pair in enumerate(listed) if i != best]
     rest.sort(key=lambda pair: GROUP_ORDER.index(_tier(pair[0])))
     rows, extras = [], []
@@ -200,6 +221,7 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
     (sources/language.py); the languages never mix, `candidates` is then unused. True when something plays."""
     needed, show_blocked = 2, False  # DEC-053: check until 2 playable
     tier, sort = ALL_TIERS, ranking.BEST  # quality tab and order the owner picked
+    cap_gb = auto_pick_cap_gb(ui.addon().getSettingInt("auto_pick_max_gb"))
     cache = Cache(paths.profile_dir())
 
     def build(found):
@@ -256,7 +278,7 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
         if tier != ALL_TIERS:
             heading += " · " + ui.string(TIER_STRINGS[tier])
             listed = [(c, status) for c, status in listed if c.quality.tier == tier]
-        listed, extras = best_and_groups(listed, sort, tier)
+        listed, extras = best_and_groups(listed, sort, tier, cap_gb)
         rows = [(c.file_name or c.release_name, details_line(c, status, row_note)) for c, status in listed]
         # Quality tabs: one row on top, only when the sources are of more than one quality.
         top = [("languages", _languages_label(lang, lang_counts))] if lang_row else []

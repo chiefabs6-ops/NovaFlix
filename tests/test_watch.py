@@ -366,6 +366,34 @@ def test_no_best_pick_without_a_ready_source_and_no_groups_on_other_orders():
     assert all("layout" not in e for e in flat)
 
 
+def test_best_pick_skips_files_over_the_auto_pick_cap():
+    from resources.lib.sources import precheck, ranking
+    from resources.lib.views import sources
+    remux, web, unknown = _cand("A.2160p.REMUX"), _cand("B.2160p.WEB"), _cand("C.1080p.WEB")
+    remux.size_bytes, web.size_bytes, unknown.size_bytes = 60_000_000_000, 20_000_000_000, None
+    R = precheck.READY
+    ordered, extras = sources.best_and_groups([(remux, R), (web, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert ordered[0][0] is web and extras[0]["layout"] == "best"
+    assert remux in [c for c, _ in ordered]  # still listed, only never the best pick
+    ordered, _ = sources.best_and_groups([(remux, R), (unknown, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert ordered[0][0] is unknown  # unknown size is never held back (DEC-023)
+    ordered, extras = sources.best_and_groups([(remux, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert extras[0].get("layout") != "best"  # nothing fits: no best pick, so Up next never plays it by itself
+    ordered, extras = sources.best_and_groups([(remux, R), (web, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=0)
+    assert ordered[0][0] is remux  # 0 = no limit
+
+
+def test_auto_pick_cap_follows_the_setting_and_the_device(monkeypatch):
+    import xbmc
+    from resources.lib.views import sources
+    monkeypatch.setitem(xbmc.cond_visibility, "System.Platform.Android", True)
+    assert sources.auto_pick_cap_gb(0) == 30  # Automatic on Android: the Fire TV Stick case
+    assert sources.auto_pick_cap_gb(1) == 0 and sources.auto_pick_cap_gb(4) == 30 and sources.auto_pick_cap_gb(6) == 60
+    monkeypatch.setitem(xbmc.cond_visibility, "System.Platform.Android", False)
+    assert sources.auto_pick_cap_gb(0) == 0  # Automatic on PC: no limit
+    assert sources.auto_pick_cap_gb(99) == 0
+
+
 def test_styled_list_shows_the_best_pick_and_group_headings(monkeypatch):
     uhd, fhd = "c" * 40, "d" * 40
     xbmcaddon.settings["novaflix_look"] = True
