@@ -11,6 +11,10 @@ import re
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+# Raise on every change to what matches or to the tags read from names: saved source lists carry it
+# (views/watch.py), so lists judged by an older matcher are searched again. 2: first numbered version.
+VERSION = 2
+
 VIDEO_EXTENSIONS = (".mkv", ".mp4", ".avi", ".m4v", ".webm", ".ts", ".mov", ".wmv")
 
 _RESOLUTIONS = [("2160p", r"2160p|\b4k\b|\buhd\b"), ("1080p", r"1080[pi]"), ("720p", r"720p"),

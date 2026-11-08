@@ -12,7 +12,7 @@ from resources.lib.debrid.resolver import Resolver
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
 from resources.lib.models import Candidate
-from resources.lib.sources import discovery, language
+from resources.lib.sources import discovery, language, matcher
 from resources.lib.storage.added import AddedTorrents
 from resources.lib.storage.cache import Cache
 from resources.lib.storage.watching import WatchHistory
@@ -27,7 +27,8 @@ def watch_url(media_type, tmdb_id, season=None, episode=None, resume=None):
 
 
 def _cache_key(title, season, episode):
-    return f"sources:t1:{title.key}:{season or 0}:{episode or 0}"
+    # The matcher's version: a list judged by an older matcher is searched again.
+    return f"sources:t{matcher.VERSION}:{title.key}:{season or 0}:{episode or 0}"
 
 
 def _heading(title, season, episode):

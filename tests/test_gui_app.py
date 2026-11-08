@@ -207,9 +207,9 @@ def test_more_like_this_error_and_empty(app, monkeypatch):
 
 def test_watch_and_search_actions(app):
     app.run(("watch", "tv", 1396, 2, 3, 754))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=754)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=754,noresume)"
     app.run(("watch", "movie", 438631, None, None, 0))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631,noresume)"
     xbmcgui.input_answers.append("severance")
     app.run(("search_new",))
     assert app.stack[-1] == "search:severance"
@@ -421,7 +421,7 @@ def test_grid_checks_availability_of_the_cards_around_the_selection(app, monkeyp
 
 def test_search_action_searches_again(app):
     app.run(("search", "tv", 1396, 2, 3))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&refresh=1)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&refresh=1,noresume)"
 
 
 def test_chip_changes_the_list_and_back_still_leaves_it(app, monkeypatch):
@@ -598,3 +598,149 @@ def test_chips_are_buttons_that_show_the_choice(app, monkeypatch):
     w.onClick(ids.GRID_CHIP_BUTTONS[1])
     w.onClick(ids.GRID_CHIP_RESET)
     assert run == [chips[1].action, chips[2].action]
+
+
+# -- fixes carried over from AniVerse (2026-11-07) ---------------------------------------------------------
+
+def test_a_failed_later_page_keeps_the_list_and_asks_for_that_page_again(app, monkeypatch):
+    asked = []
+
+    def flaky(key, page_no=1):
+        asked.append(page_no)
+        if page_no == 2 and asked.count(2) == 1:
+            raise errors.NetworkError("blip")
+        return page(30, more=page_no < 3, start=(page_no - 1) * 30)
+    monkeypatch.setattr(lists, "load", flaky)
+    select_sidebar(app, "trending")
+    app.window.getControl(ids.GRID).selectItem(28)
+    app.window.setFocusId(ids.GRID)
+    app.window.onAction(xbmcgui.Action(ids.ACTION_MOVE_DOWN))
+    assert app.view == "grid" and len(app.grid.cards) == 30
+    assert xbmcgui.notifications[-1][1].startswith("Couldn't load this")
+    app.window.onAction(xbmcgui.Action(ids.ACTION_MOVE_DOWN))  # scrolling on tries page 2 again, not page 3
+    assert asked == [1, 2, 2] and len(app.grid.cards) == 60
+
+
+def test_back_from_a_title_keeps_the_place_in_my_list(app, monkeypatch):
+    from resources.lib.gui import title as title_mod
+    monkeypatch.setattr(title_mod, "open_title", lambda m, i: None)
+    select_sidebar(app, "mylist")
+    app.window.getControl(ids.GRID).selectItem(7)
+    app.window.setFocusId(ids.GRID)
+    app.window.onClick(ids.GRID)
+    assert app.view == "grid" and app.grid.key.startswith("mylist")
+    assert app.window.getControl(ids.GRID).getSelectedPosition() == 7
+    assert app.window.getFocusId() == ids.GRID
+
+
+def test_a_reload_drops_the_older_lists_late_page(monkeypatch):
+    jobs, served = [], [0]
+    monkeypatch.setattr(lists, "home_row", lambda key: lists.Page(key, []))
+
+    def load(key, page_no=1):
+        served[0] += 1
+        return page(5, start=served[0] * 100)
+    monkeypatch.setattr(lists, "load", load)
+    window = app_mod.AppWindow("novaflix-app.xml", "", "Default", "1080i")
+    a = app_mod.App(window, loader.Loader(spawn=jobs.append))
+    window.app = a
+    window.onInit()
+    jobs.clear()
+    a.open_grid("mylist")
+    a.grid.load("mylist")  # Refresh while the first list is still loading
+    while jobs:
+        jobs.pop(0)()
+    assert len(a.grid.cards) == 5
+
+
+def test_a_failing_click_is_reported_not_raised(app, monkeypatch):
+    def broken(self, action):
+        raise errors.NetworkError("TMDB down")
+    monkeypatch.setattr(app_mod.App, "run", broken)
+    select_sidebar(app, "trending")
+    app.window.setFocusId(ids.GRID)
+    app.window.onClick(ids.GRID)  # must not raise
+    assert xbmcgui.notifications[-1][1].startswith("Couldn't load this")
+
+
+def test_a_failing_key_press_is_reported_not_raised(app, monkeypatch):
+    def broken(self):
+        raise errors.NetworkError("TMDB down")
+    monkeypatch.setattr(app_mod.App, "_context_menu", broken)
+    app.window.onAction(xbmcgui.Action(117))
+    assert xbmcgui.notifications[-1][1].startswith("Couldn't load this")
+
+
+def test_title_page_click_is_reported_not_raised(monkeypatch):
+    from resources.lib.gui import title as title_view
+    window = title_view.TitleWindow("novaflix-show.xml", "", "Default", "1080i")
+    page_ = title_view.TitlePage(window, "tv", 1396, loader.Loader(spawn=lambda fn: None))
+    window.page = page_
+    monkeypatch.setattr(page_, "on_click", lambda control_id: (_ for _ in ()).throw(errors.NetworkError("down")))
+    window.onClick(ids.SHOW_PLAY)
+    assert xbmcgui.notifications[-1][1].startswith("Couldn't load this")
+
+
+def test_long_press_works_on_search_results(app, monkeypatch):
+    films = [Card(label="Dune", action=("title", "movie", 438631))]
+    monkeypatch.setattr(lists, "search_results", lambda q: (films, []))
+    app.open_grid("search:dune")
+    shown = []
+
+    def script(w):
+        shown.append([i.getLabel() for i in w.entries])
+        w.onAction(xbmcgui.Action(92))
+    xbmcgui.modal_scripts.append(script)
+    app.window.setFocusId(ids.SEARCH_FILMS)
+    app.window.onAction(xbmcgui.Action(117))
+    assert shown and "Add to My List" in shown[0]
+
+
+def test_loader_runs_a_bounded_number_of_jobs_at_once():
+    import threading
+    import time
+    release = threading.Event()
+    running, peak, lock = [0], [0], threading.Lock()
+
+    def job():
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        release.wait(5)
+        with lock:
+            running[0] -= 1
+    done = []
+    ld = loader.Loader()
+    ld.start({f"j{i}": job for i in range(12)}, lambda name, result, error: done.append(name))
+    time.sleep(0.3)
+    assert 0 < peak[0] <= loader.POOL_SIZE
+    release.set()
+    for _ in range(50):
+        if len(done) == 12:
+            break
+        time.sleep(0.1)
+    assert len(done) == 12 and peak[0] <= loader.POOL_SIZE
+
+
+def test_cancelled_jobs_never_run():
+    import threading
+    import time
+    release = threading.Event()
+    ran = []
+    ld = loader.Loader()
+    ld.start({f"s{i}": (lambda: release.wait(5)) for i in range(loader.POOL_SIZE)}, lambda *a: None)
+    ld.start({"q": lambda: ran.append(1)}, lambda *a: None)  # queued behind the slow ones
+    ld.cancel()
+    release.set()
+    time.sleep(0.3)
+    assert ran == []
+
+
+def test_window_tickers_never_take_a_page_load_worker(monkeypatch):
+    # A ticker loops while its window is open: on the pool it would hold a worker for good.
+    submitted = []
+    monkeypatch.setattr(loader._main, "submit", submitted.append)
+    ticker = loader.Ticker(lambda: None)
+    ticker.start()
+    ticker.stop()
+    assert submitted == []

@@ -165,9 +165,10 @@ def _precheck(rd, shown, wanted, cache, needed, heading, progress=None):
     if progress is None:  # no search before it (saved sources): a window of its own, in the same step look
         progress = ui.Progress(heading.replace(" — ", " · "), ui.string(30195) % service.label())
     progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
+    pressed_during_search = progress.found_early()  # that press ended the search, not this check
     try:
         precheck.run(rd, shown, wanted, cache, needed=needed,
-                     cancelled=lambda: progress.cancelled() or progress.found_early(),
+                     cancelled=lambda: progress.cancelled() or (progress.found_early() and not pressed_during_search),
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
         ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
         progress.step("cache", ui.string(30555) % service.label(), "done", ui.string(30557) % ready)

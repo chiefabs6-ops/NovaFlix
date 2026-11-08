@@ -1169,3 +1169,7 @@ msgstr ""
 msgctxt "#30573"
 msgid "60 GB"
 msgstr ""
+
+msgctxt "#30574"
+msgid "The service answered with an error (HTTP %d). Try again in a moment."
+msgstr ""

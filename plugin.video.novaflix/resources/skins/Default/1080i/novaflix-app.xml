@@ -137,7 +137,7 @@
 <control type="label"><left>184</left><top>6</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_title)]</label></control>
 <control type="label"><left>184</left><top>50</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_status)]</label><visible>!String.IsEmpty(Window.Property(row0_status))</visible></control>
 <control type="list" id="300"><left>166</left><top>50</top><width>1754</width><height>266</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="Integer.IsGreater(Window.Property(hero_count),1)">204</onup><onup condition="!Integer.IsGreater(Window.Property(hero_count),1)">201</onup><ondown>310</ondown>
-<itemlayout width="440" height="266">
+<onright>noop</onright><itemlayout width="440" height="266">
 <control type="group"><left>18</left><top>16</top><width>420</width><height>236</height>
 <control type="image"><left>0</left><top>0</top><width>420</width><height>236</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>420</width><height>236</height><texture diffuse="av-mask-wide10.png" background="true">$INFO[ListItem.Art(thumb)]</texture><aspectratio>scale</aspectratio><visible>!String.IsEmpty(ListItem.Property(has_wide))</visible></control>
@@ -192,7 +192,7 @@
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row1_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row1_status)]</label><visible>!String.IsEmpty(Window.Property(row1_status))</visible></control>
 <control type="list" id="310"><left>166</left><top>60</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="Integer.IsGreater(Container(300).NumItems,0)">300</onup><onup condition="!Integer.IsGreater(Container(300).NumItems,0) + Integer.IsGreater(Window.Property(hero_count),1)">204</onup><onup condition="!Integer.IsGreater(Container(300).NumItems,0) + !Integer.IsGreater(Window.Property(hero_count),1)">201</onup><ondown>320</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -239,7 +239,7 @@
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row2_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row2_status)]</label><visible>!String.IsEmpty(Window.Property(row2_status))</visible></control>
 <control type="list" id="320"><left>166</left><top>60</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>310</onup><ondown>330</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -286,7 +286,7 @@
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row3_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row3_status)]</label><visible>!String.IsEmpty(Window.Property(row3_status))</visible></control>
 <control type="list" id="330"><left>166</left><top>60</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>320</onup>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -395,7 +395,7 @@
 <visible>!String.IsEmpty(Window.Property(grid_chips))</visible></control>
 <control type="list" id="413"><left>444</left><top>38</top><width>900</width><height>80</height>
 <orientation>horizontal</orientation><ondown>400</ondown><onleft>100</onleft>
-<itemlayout width="202" height="80">
+<onright>noop</onright><itemlayout width="202" height="80">
 <control type="group"><left>16</left><top>14</top><width>190</width><height>52</height>
 <control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FFFFFFFF">av-pill52.png</texture><visible>String.IsEqual(ListItem.Property(state),set)</visible></control>
 <control type="image"><left>0</left><top>0</top><width>190</width><height>52</height><texture border="26" colordiffuse="FF141A21">av-pill52.png</texture><visible>!String.IsEqual(ListItem.Property(state),set)</visible></control>
@@ -434,7 +434,7 @@
 <control type="panel" id="400"><left>166</left><top>440</top><width>1754</width><height>612</height>
 <orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>
 <onleft>100</onleft><onup condition="!String.IsEmpty(Window.Property(grid_chips))">420</onup><onup condition="!String.IsEmpty(Window.Property(grid_tabs))">413</onup>
-<itemlayout width="202" height="306">
+<onright>noop</onright><ondown>noop</ondown><itemlayout width="202" height="306">
 <control type="group"><left>18</left><top>16</top><width>180</width><height>270</height>
 <control type="image"><left>0</left><top>0</top><width>180</width><height>270</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>148</width><height>238</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -479,7 +479,7 @@
 <control type="panel" id="401"><left>166</left><top>150</top><width>1754</width><height>900</height>
 <orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>
 <onleft>100</onleft><onup condition="!String.IsEmpty(Window.Property(grid_genre_tab))">411</onup>
-<itemlayout width="422" height="180" condition="!String.IsEmpty(Window.Property(grid_genre_tab))">
+<onright>noop</onright><ondown>noop</ondown><itemlayout width="422" height="180" condition="!String.IsEmpty(Window.Property(grid_genre_tab))">
 <control type="group"><left>18</left><top>16</top><width>400</width><height>152</height>
 <control type="image"><left>0</left><top>0</top><width>400</width><height>152</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>400</width><height>152</height><texture diffuse="av-mask-wide10.png" background="true">$INFO[ListItem.Art(thumb)]</texture><aspectratio>scale</aspectratio><fadetime>300</fadetime></control>
@@ -645,7 +645,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(800).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel0_title)]</label></control>
 <control type="list" id="800"><left>166</left><top>44</top><width>1754</width><height>266</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><ondown>810</ondown>
-<itemlayout width="440" height="266">
+<onright>noop</onright><itemlayout width="440" height="266">
 <control type="group"><left>18</left><top>16</top><width>420</width><height>236</height>
 <control type="image"><left>0</left><top>0</top><width>420</width><height>236</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>420</width><height>236</height><texture diffuse="av-mask-wide10.png" background="true">$INFO[ListItem.Art(thumb)]</texture><aspectratio>scale</aspectratio><visible>!String.IsEmpty(ListItem.Property(has_wide))</visible></control>
@@ -699,7 +699,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(810).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel1_title)]</label></control>
 <control type="list" id="810"><left>166</left><top>44</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>800</onup><ondown>820</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -745,7 +745,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(820).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel2_title)]</label></control>
 <control type="list" id="820"><left>166</left><top>44</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>810</onup><ondown>830</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -791,7 +791,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(830).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel3_title)]</label></control>
 <control type="list" id="830"><left>166</left><top>44</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>820</onup><ondown>840</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -837,7 +837,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(840).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel4_title)]</label></control>
 <control type="list" id="840"><left>166</left><top>44</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>830</onup><ondown>850</ondown>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -883,7 +883,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>380</height><visible>Integer.IsGreater(Container(850).NumItems,0)</visible>
 <control type="label"><left>184</left><top>0</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(rel5_title)]</label></control>
 <control type="list" id="850"><left>166</left><top>44</top><width>1754</width><height>330</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup>840</onup>
-<itemlayout width="220" height="330">
+<onright>noop</onright><itemlayout width="220" height="330">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -954,7 +954,7 @@
 </control>
 <control type="label"><left>184</left><top>162</top><width>100</width><height>42</height><font>font10</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_recent_label)]</label><visible>!String.IsEmpty(Window.Property(search_has_recent))</visible></control>
 <control type="list" id="453"><left>268</left><top>148</top><width>1636</width><height>70</height><orientation>horizontal</orientation><onup>450</onup><onleft>100</onleft><ondown condition="Integer.IsGreater(Container(454).NumItems,0)">454</ondown><ondown condition="!Integer.IsGreater(Container(454).NumItems,0)">455</ondown>
-<itemlayout width="272" height="70">
+<onright>noop</onright><itemlayout width="272" height="70">
 <control type="group"><left>16</left><top>14</top><width>260</width><height>42</height>
 <control type="image"><left>0</left><top>0</top><width>260</width><height>42</height><texture border="21" colordiffuse="FFFFFFFF">av-pill42.png</texture><visible>false</visible></control>
 <control type="image"><left>0</left><top>0</top><width>260</width><height>42</height><texture border="21" colordiffuse="FF141A21">av-pill42.png</texture><visible>!false</visible></control>
@@ -974,7 +974,7 @@
 </control>
 <control type="label"><left>184</left><top>240</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_films_title)]</label></control>
 <control type="list" id="454"><left>166</left><top>276</top><width>1754</width><height>400</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="!String.IsEmpty(Window.Property(search_has_recent))">453</onup><onup condition="String.IsEmpty(Window.Property(search_has_recent))">450</onup><ondown>455</ondown>
-<itemlayout width="220" height="400">
+<onright>noop</onright><itemlayout width="220" height="400">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>
@@ -1023,7 +1023,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-454" time="0" condition="!Integer.IsGreater(Container(454).NumItems,0)">Conditional</animation>
 <control type="label"><left>184</left><top>694</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(search_shows_title)]</label></control>
 <control type="list" id="455"><left>166</left><top>730</top><width>1754</width><height>400</height><orientation>horizontal</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime><onleft>100</onleft><onup condition="Integer.IsGreater(Container(454).NumItems,0)">454</onup><onup condition="!Integer.IsGreater(Container(454).NumItems,0) + !String.IsEmpty(Window.Property(search_has_recent))">453</onup><onup condition="!Integer.IsGreater(Container(454).NumItems,0) + String.IsEmpty(Window.Property(search_has_recent))">450</onup>
-<itemlayout width="220" height="400">
+<onright>noop</onright><itemlayout width="220" height="400">
 <control type="group"><left>18</left><top>16</top><width>200</width><height>300</height>
 <control type="image"><left>0</left><top>0</top><width>200</width><height>300</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>16</left><top>16</top><width>168</width><height>268</height><font>font12</font><textcolor>FFD3D8DF</textcolor><align>center</align><aligny>center</aligny><label>$INFO[ListItem.Label]</label><wrapmultiline>true</wrapmultiline><visible>![String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)] + String.IsEmpty(ListItem.Art(poster))</visible></control>

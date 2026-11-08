@@ -539,3 +539,21 @@ def test_title_page_episodes_sit_close_under_the_buttons():
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
     by_id = {c.get("id"): c for c in root.iter("control") if c.get("id")}
     assert int(by_id["503"].findtext("top")) <= 652 and int(by_id["510"].findtext("top")) <= 730
+
+
+@pytest.mark.parametrize("name", XMLS)
+def test_rows_and_grids_stop_at_their_end(name):
+    # As in AniVerse (owner, 2026-11-07): the end of a row must not jump back to its start. A Kodi list wraps
+    # when the direction past its end has no move; "noop" (or another control) stops it.
+    root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
+    for c in root.iter("control"):
+        if c.get("type") not in ("list", "panel") or c.get("id") in ("100",):
+            continue
+        horizontal = (c.findtext("orientation") or "vertical") == "horizontal"
+        ends = ["onright"] if horizontal else ["ondown"]
+        if c.get("type") == "panel":
+            ends = ["onright", "ondown"]
+        for end in ends:
+            moves = [e.text for e in c.findall(end) if not e.get("condition")]  # conditions can all be false
+            assert moves, f"{name}: {c.get('type')} {c.get('id')} wraps on {end}"
+            assert c.get("id") not in moves, f"{name}: {c.get('id')} {end} points at itself (wraps)"

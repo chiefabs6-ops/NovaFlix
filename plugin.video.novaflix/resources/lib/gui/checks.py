@@ -44,7 +44,7 @@ class AvailabilityChecks:
                 self.started.add(card.check)
                 jobs["%s:%d:%d:%d" % card.check] = lambda key=card.check: availability.check(*key)
         if jobs:
-            self.app.loader.start(jobs, self._deliver)
+            self.app.loader.start(jobs, self._deliver, background=True)
 
     def _deliver(self, name, result, error):
         media_type, tmdb_id, season, episode = name.split(":")

@@ -69,7 +69,7 @@ def test_opening_season_follows_history_and_resume_label():
     assert p.window.properties["season_label"] == "Season 2"
     assert p.window.properties["play_label"] == "Resume S2 E3 · 38:20 left"
     p.window.onClick(ids.SHOW_PLAY)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=500)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=500,noresume)"
 
 
 def test_season_choices_skip_missing_and_put_specials_last():
@@ -98,7 +98,7 @@ def test_episode_click_with_resume_point_asks_then_plays():
     p.window.getControl(ids.SHOW_EPISODES).selectItem(1)
     choose_in_menu(0)  # Resume
     p.window.onClick(ids.SHOW_EPISODES)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=2&resume=300)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=2&resume=300,noresume)"
 
 
 def test_my_list_toggle():
@@ -125,7 +125,7 @@ def test_movie_page():
     assert props["play_label"] == "Play Now" and props["season_label"] == "" and tabs(p) == []
     assert [i.getLabel() for i in episodes(p)] == ["Dune"]
     p.window.onClick(ids.SHOW_PLAY)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631,noresume)"
 
 
 def test_non_english_title_says_so():
@@ -166,7 +166,7 @@ def test_specials_episode_plays_with_season_zero():
     assert p.window.properties["season_label"] == "Specials"
     assert p.window.getControl(ids.SHOW_SEASON).items[5].properties.get("current", "") == "true"
     p.window.onClick(ids.SHOW_EPISODES)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=0&e=1)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=0&e=1,noresume)"
 
 
 def test_show_without_regular_seasons_opens():

@@ -28,6 +28,7 @@ def _broken(rd, status):
     return BadSource(f"{_svc(rd)} {_BROKEN_TEXT.get(status, 'cannot use this torrent')}")
 CONVERSION_TIMEOUT_S = 30
 CONVERSION_POLL_S = 2
+NOT_LISTED_S = 10   # TorBox answers 404 for a torrent it created a moment ago (stick 2026-11-07); wait this long
 
 _sleep = time.sleep
 _clock = time.monotonic
@@ -128,9 +129,18 @@ def unrestrict(rd, link):
 
 
 def _wait_for_files(rd, torrent_id):
-    deadline = _clock() + CONVERSION_TIMEOUT_S
+    started = _clock()
+    deadline = started + CONVERSION_TIMEOUT_S
     while True:
-        info = rd.torrent_info(torrent_id)
+        try:
+            info = rd.torrent_info(torrent_id)
+        except errors.HttpError as exc:
+            # Live 2026-11-07: createtorrent at 22:09:10, mylist?id=... 404 at 22:09:11 (not listed yet).
+            if exc.status != 404 or _clock() > started + NOT_LISTED_S:
+                raise
+            log.info(f"{_svc(rd)} has not listed the torrent yet; asking again")
+            _sleep(CONVERSION_POLL_S)
+            continue
         status = info.get("status")
         if status in BROKEN:
             raise _broken(rd, status)

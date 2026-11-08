@@ -491,7 +491,7 @@ def test_stopped_search_is_not_saved_or_reported_as_a_failure(monkeypatch):
     assert not xbmcgui.notifications
 
 
-def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
+def test_show_whats_found_during_the_search_does_not_skip_the_cache_check(monkeypatch):
     from resources.lib.sources import precheck
     from resources.lib.views import sources
     seen = []
@@ -505,7 +505,7 @@ def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
         def found_early(self): return True
         def close(self): pass
     sources._precheck(object(), [], None, None, 2, "X", Early())
-    assert seen == [True]
+    assert seen == [False]  # pressed while the search ran: the search stopped, the check still runs
 
 
 def test_saved_sources_still_wait_in_the_new_look(monkeypatch):
@@ -520,3 +520,18 @@ def test_saved_sources_still_wait_in_the_new_look(monkeypatch):
     windows = [d for d in xbmcgui.xml_dialogs if d.xml_file == "novaflix-progress.xml"]
     assert len(windows) == 1 and windows[0].properties["mode"] == "steps"
     assert (windows[0].properties["step0_name"], windows[0].properties["step0_state"]) == ("TorBox cache", "done")
+
+
+# -- fixes carried over from AniVerse (2026-11-07) ---------------------------------------------------------
+
+def test_saved_source_lists_from_an_older_matcher_are_searched_again(monkeypatch):
+    # AniVerse owner, 2026-11-07: a matcher fix did nothing for an hour because the list saved by the old
+    # matcher was reused. A matcher change must not reuse lists it would now judge apart.
+    from resources.lib import media
+    from resources.lib.sources import matcher
+    from resources.lib.views import watch
+    title = media.Title(media_type=media.TV, tmdb_id=1396, title="Breaking Bad")
+    before = watch._cache_key(title, 2, 3)
+    monkeypatch.setattr(matcher, "VERSION", matcher.VERSION + 1)
+    assert watch._cache_key(title, 2, 3) != before
+

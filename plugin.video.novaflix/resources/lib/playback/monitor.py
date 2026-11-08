@@ -27,11 +27,12 @@ from resources.lib.storage.watching import WatchHistory
 HANDOFF_PROPERTY = "novaflix.playing"
 OPEN_SHOW_PROPERTY = "novaflix.open_show"  # End episode: "tv:1396" / "movie:438631", the title page to return to
 GUI_PROPERTY = "novaflix.gui"              # set while the NovaFlix window is open (gui/app.py)
-SKIP_SHOW_S = 10
+SKIP_SHOW_S = 60     # Skip intro / ending stays 1 minute, until pressed, or until its chapter ends
 UPNEXT_SHOW_S = 20
 FULLSCREEN = "Window.IsVisible(fullscreenvideo)"
 AUTOPLAY_WINDOW_S = 180  # Up next counts down and plays by itself only this close to the end (credits, last 90 s)
 STOP_WAIT_S = 10       # longest wait for Kodi's player to close before a transition gives up
+DURATION_WAIT_S = 10   # longest wait for a stream to report its length after it starts
 AUDIO_LANGUAGES = ["eng", None]            # settings: English, Kodi default
 AUDIO_LABELS = {"eng": 30212}
 
@@ -173,23 +174,51 @@ class PlaybackMonitor(xbmc.Player):
         thread.start()
 
     def _prepare(self, session, payload):
-        cleanup_after_start(self._dir, payload)
+        """Each step is guarded: one failing step never costs Up next (stick 2026-11-07: some
+        episodes showed no Up next at all, with nothing in the log)."""
+        try:
+            cleanup_after_start(self._dir, payload)
+        except Exception as exc:
+            log.warning(f"torrent cleanup skipped: {type(exc).__name__}: {exc}")
         try:
             choice = ui.addon().getSettingInt("audio_language")
             apply_streams(AUDIO_LANGUAGES[choice] if 0 <= choice < len(AUDIO_LANGUAGES) else None)
         except Exception as exc:
             log.warning(f"audio/subtitle choice skipped: {type(exc).__name__}: {exc}")
+        duration = self._duration()
+        if duration is None:
+            return  # stopped before the length was known
         try:
-            duration = self.getTotalTime()
-        except RuntimeError:
-            return  # already stopped
+            self._prepare_timing(session, duration)
+        except Exception:
+            log.exception(f"Up next times not set for {session.media_type}:{session.tmdb_id} "
+                          f"S{session.season}E{session.episode}")
+
+    def _duration(self):
+        """The file's length; streams can report 0 s for a moment after they start. None once stopped."""
+        monitor = xbmc.Monitor()
+        for _ in range(int(DURATION_WAIT_S / 0.5)):
+            try:
+                duration = self.getTotalTime()
+            except RuntimeError:
+                return None
+            if duration > 0:
+                return duration
+            if monitor.waitForAbort(0.5):
+                return None
+        log.warning(f"length still unknown after {DURATION_WAIT_S} s: no Up next")
+        return None
+
+    def _prepare_timing(self, session, duration):
         if 0 < session.resume_s < duration - 30:
             self.seekTime(session.resume_s)
             log.info(f"resumed at {session.resume_s} s")
         session.prepare(duration, [], self._next_ref(session))  # no skip-intro data for movies and shows yet
         log.info(f"tracking {session.media_type}:{session.tmdb_id} S{session.season}E{session.episode}: "
-                 f"{int(duration)} s, up next {session.next_episode}, "
-                 f"chapters {xbmc.getInfoLabel('Player.ChapterCount') or 'none'}")
+                 f"{int(duration)} s, " + (
+                     f"up next {session.next_episode} at {int(session.upnext_at)} s ({session.upnext_reason})"
+                     if session.upnext_at is not None else f"no Up next ({session.upnext_reason})") +
+                 f", chapters {xbmc.getInfoLabel('Player.ChapterCount') or 'none'}")
 
     def _title(self, session):
         from resources.lib.metadata.library import Library
@@ -231,14 +260,14 @@ class PlaybackMonitor(xbmc.Player):
             self.stop()
             return
         chapter = _chapter()
-        if chapter:
-            session.chapter(*chapter, position)
-        for event in session.tick(position, now):
+        events = session.chapter(*chapter, position) if chapter else []
+        for event in events + session.tick(position, now):
             if event[0] == "save":
                 self._save(session)
             elif event[0] == "skip":
                 self._offer_skip(event[1], now)
             elif event[0] == "upnext":
+                log.info(f"up next {event[1]} shown at {int(position)} s ({session.upnext_reason})")
                 self._offer_next(session, event[1], now)
         self._expire_prompts(session, position, now)
 
@@ -258,7 +287,12 @@ class PlaybackMonitor(xbmc.Player):
 
     def _offer_skip(self, interval, now):
         label = ui.string(30216 if interval["type"] == "op" else 30217)
-        self._show("", label, lambda: self.seekTime(interval["end"]), now + SKIP_SHOW_S, interval)
+        if "chapter" in interval:  # from the file's chapters: the next chapter is where it goes on
+            action = lambda: xbmc.executebuiltin("Action(ChapterOrBigStepForward)")
+        else:
+            action = lambda: self.seekTime(interval["end"])
+        self._show("", label, action, now + SKIP_SHOW_S, interval)
+        log.info(f"skip {interval['type']} offered" + (f" (chapter {interval['chapter']})" if "chapter" in interval else ""))
 
     def _offer_next(self, session, next_ref, now):
         from resources.lib.views import watch

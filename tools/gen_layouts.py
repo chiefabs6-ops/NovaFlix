@@ -1414,6 +1414,26 @@ def _pattern(name):
     return re.compile(r"(<!-- gen:%s -->)(.*?)(\n[ \t]*<!-- /gen:%s -->)" % (re.escape(name), re.escape(name)), re.S)
 
 
+_CONTAINER = re.compile(r'(<control type="(list|panel)" id="(\d+)">)(.*?)(<itemlayout)', re.S)
+
+
+def stop_at_ends(xml):
+    """Rows and grids stop at their end instead of jumping back to the start (as in AniVerse, owner 2026-11-07).
+    Kodi wraps a list when the move past its end has no action whose condition holds; an unconditional "noop"
+    stops it. The sidebar (100) keeps its own moves."""
+    def add(m):
+        start, kind, cid, nav, tail = m.groups()
+        if cid == "100":
+            return m.group(0)
+        horizontal = "<orientation>horizontal</orientation>" in nav
+        ends = ("onright", "ondown") if kind == "panel" else (("onright",) if horizontal else ("ondown",))
+        for end in ends:
+            if f"<{end}>" not in nav:  # no unconditional move that way
+                nav += f"<{end}>noop</{end}>"
+        return start + nav + tail
+    return _CONTAINER.sub(add, xml)
+
+
 def render(path_name):
     path = os.path.join(LAYOUTS, path_name)
     text = open(path, encoding="utf-8").read()
@@ -1423,7 +1443,7 @@ def render(path_name):
         pattern = _pattern(name)
         if not pattern.search(text):
             raise ValueError(f"{path_name}: no <!-- gen:{name} --> marker")
-        text = pattern.sub(lambda m: m.group(1) + "\n" + build() + m.group(3), text, count=1)
+        text = pattern.sub(lambda m: m.group(1) + "\n" + stop_at_ends(build()) + m.group(3), text, count=1)
     return text
 
 

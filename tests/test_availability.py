@@ -8,7 +8,7 @@ import xbmcaddon
 from helpers import fixture
 from resources.lib.kodi import paths
 from resources.lib.metadata import library
-from resources.lib.sources import availability as av
+from resources.lib.sources import availability as av, matcher
 from resources.lib.storage.cache import Cache
 from test_torbox import HASH, KEY, FakeTorBox
 from test_watch import OTHER_HASH, TOKEN, Net, stream
@@ -30,7 +30,7 @@ def test_english_release_is_available():
     assert av.check("tv", 1396, 2, 3).state == av.AVAILABLE
     from resources.lib.views import watch
     keys = [k for (k,) in Cache(paths.profile_dir())._conn.execute("SELECT key FROM kv")]
-    assert any(k.startswith("sources:t1:tv:1396:2:3") for k in keys)
+    assert any(k.startswith(f"sources:t{matcher.VERSION}:tv:1396:2:3") for k in keys)
 
 
 def test_only_other_language_releases_is_no_english():

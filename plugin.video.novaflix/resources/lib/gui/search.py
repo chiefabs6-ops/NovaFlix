@@ -72,6 +72,10 @@ class SearchView:
         w = self.app.window
         w.setFocusId(ids.SEARCH_FILMS if self.films else ids.SEARCH_SHOWS if self.shows else ids.SEARCH_BAR)
 
+    def selected(self, control_id):
+        """The focused result card (long-press menu)."""
+        return self._selected(control_id, self.films if control_id == ids.SEARCH_FILMS else self.shows)
+
     def _selected(self, control_id, row):
         position = self.app.window.getControl(control_id).getSelectedPosition()
         return row[position] if 0 <= position < len(row) else None

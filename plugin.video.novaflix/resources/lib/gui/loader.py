@@ -2,14 +2,54 @@
 """Background loading for the NovaFlix windows (M12): jobs run in threads so Kodi's GUI
 never waits on the network; results of a cancelled generation are dropped."""
 
+import queue
 import threading
 
 import xbmc
 
 from resources.lib.kodi import log
 
+POOL_SIZE = 4         # page and title loads: a few at once is plenty, and the stick has little to spare
+BACKGROUND_SIZE = 2   # availability checks: never ahead of what the owner asked for
+
+
+class _Pool:
+    """A few daemon threads fed from a queue; started on first use (the plugin process may never need one)."""
+
+    def __init__(self, size):
+        self._size = size
+        self._queue = queue.Queue()
+        self._threads = []
+        self._lock = threading.Lock()
+
+    def submit(self, fn):
+        self._queue.put(fn)
+        with self._lock:
+            if len(self._threads) < self._size:
+                worker = threading.Thread(target=self._work, daemon=True)
+                self._threads.append(worker)
+                worker.start()
+
+    def _work(self):
+        while True:
+            fn = self._queue.get()
+            try:
+                fn()
+            except Exception as exc:  # Loader._run reports its own errors; this is a last guard
+                log.warning(f"background job failed: {type(exc).__name__}: {exc}")
+
+
+_main = _Pool(POOL_SIZE)
+_background = _Pool(BACKGROUND_SIZE)
+
 
 def _thread(fn):
+    _main.submit(fn)
+
+
+def _own_thread(fn):
+    """A thread of its own, for loops that run as long as a window is open (Ticker): one on the pool
+    would hold a worker for good, and two open windows would leave page loads half the pool."""
     threading.Thread(target=fn, daemon=True).start()
 
 
@@ -23,12 +63,17 @@ class Loader:
         self._generation = 0
         self._lock = threading.RLock()  # deliver() may start new loads (e.g. error -> back -> Home)
 
-    def start(self, jobs, deliver):
+    def start(self, jobs, deliver, background=False):
+        """background: work the owner did not ask for directly (availability checks); it runs on its own
+        small pool so a screen's own load never queues behind it."""
         generation = self._generation
+        spawn = _background.submit if background and self._spawn is _thread else self._spawn
         for name, job in jobs.items():
-            self._spawn(lambda name=name, job=job: self._run(generation, name, job, deliver))
+            spawn(lambda name=name, job=job: self._run(generation, name, job, deliver))
 
     def _run(self, generation, name, job, deliver):
+        if generation != self._generation:
+            return  # cancelled while it waited its turn: never run
         try:
             result, error = job(), None
         except Exception as exc:  # delivered to the screen, which reports it
@@ -51,7 +96,7 @@ class Ticker:
         self._stopped = False
 
     def start(self):
-        _thread(self._loop)
+        _own_thread(self._loop)
 
     def _loop(self):
         monitor = xbmc.Monitor()

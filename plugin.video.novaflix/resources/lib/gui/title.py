@@ -27,10 +27,14 @@ class TitleWindow(xbmcgui.WindowXML):
         self.page.on_init()
 
     def onAction(self, action):
-        self.page.on_action(action)
+        from resources.lib.gui.app import _reported
+        with _reported("title page"):
+            self.page.on_action(action)
 
     def onClick(self, control_id):
-        self.page.on_click(control_id)
+        from resources.lib.gui.app import _reported
+        with _reported("title page"):
+            self.page.on_click(control_id)
 
 
 def season_choices(title):

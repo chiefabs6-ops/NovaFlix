@@ -61,6 +61,9 @@ class Cache:
     def purge_expired(self):
         return self._conn.execute("DELETE FROM kv WHERE expires_at <= ?", (_clock(),)).rowcount
 
+    def vacuum(self):
+        self._conn.execute("VACUUM")
+
     def clear(self):
         self._conn.execute("DELETE FROM kv")
         self._conn.execute("VACUUM")

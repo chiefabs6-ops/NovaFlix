@@ -9,7 +9,7 @@
 <control type="image"><left>530</left><top>220</top><width>860</width><height>640</height><texture border="22" colordiffuse="FF0C1015">av-r22.png</texture></control>
 <control type="textbox"><left>582</left><top>262</top><width>760</width><height>96</height><font>font30_title</font><textcolor>FFFFFFFF</textcolor><label>$INFO[Window.Property(heading)]</label></control>
 <control type="list" id="720"><left>580</left><top>370</top><width>760</width><height>462</height><orientation>vertical</orientation><onleft>720</onleft><onright>720</onright><scrolltime tween="quadratic" easing="out">140</scrolltime>
-<itemlayout height="66" width="760">
+<ondown>noop</ondown><itemlayout height="66" width="760">
 <control type="image"><left>0</left><top>3</top><width>760</width><height>60</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="label"><left>26</left><top>3</top><width>708</width><height>60</height><font>font13</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>[B]$INFO[ListItem.Label][/B]</label></control>
 </itemlayout>

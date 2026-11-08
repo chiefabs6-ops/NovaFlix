@@ -12,6 +12,7 @@
 import gzip
 import json
 import ssl
+import threading
 import time
 import urllib.error
 import uuid
@@ -41,6 +42,7 @@ _ca_file = None
 _context = None
 _user_agent = _UNCONFIGURED_UA
 _history = defaultdict(deque)
+_history_lock = threading.Lock()   # loader threads share the per-host windows
 
 
 class Response:
@@ -99,20 +101,22 @@ def _ssl_context():
 
 
 def _wait_for_rate_limit(host):
+    """Takes one slot in the host's 60 s window, sleeping for one when the window is full. The bookkeeping
+    runs under a lock (several loader threads share it); the sleep does not, so other hosts carry on."""
     limit = RATE_LIMITS.get(host, DEFAULT_RATE_LIMIT)
-    window = _history[host]
-    now = _clock()
-    while window and now - window[0] >= 60:
-        window.popleft()
-    if len(window) >= limit:
-        wait = 60 - (now - window[0])
+    while True:
+        with _history_lock:
+            window = _history[host]
+            now = _clock()
+            while window and now - window[0] >= 60:
+                window.popleft()
+            if len(window) < limit:
+                window.append(now)
+                return
+            wait = 60 - (now - window[0])
         if wait > MAX_LIMITER_WAIT:
             raise errors.RateLimited(f"local rate limit for {host}", retry_after=wait)
         _sleep(wait)
-        now = _clock()
-        while window and now - window[0] >= 60:
-            window.popleft()
-    window.append(now)
 
 
 def _decode_payload(body):

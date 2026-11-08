@@ -67,7 +67,7 @@ def test_play_now_and_more_info(make_app, monkeypatch):
 
 def test_continue_card_resumes(make_app):
     make_app().window.onClick(ids.HOME_ROWS[0])
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=5&e=2&resume=754)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=5&e=2&resume=754,noresume)"
 
 
 def test_one_failed_row_says_so_and_rest_work(make_app):
@@ -181,7 +181,7 @@ def test_continue_cards_update_in_place_and_one_failure_stays_on_its_card(make_a
     assert sorted(calls) == [1, 2, 3]  # "continue:local" and "continue" fill the row; each checked once
     control.selectItem(1)
     a.window.onClick(ids.HOME_ROWS[0])
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=2&s=2&e=4&refresh=1)"
+    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=2&s=2&e=4&refresh=1,noresume)"
 
 
 def test_upcoming_card_opens_the_title_page_instead_of_playing(make_app, monkeypatch):

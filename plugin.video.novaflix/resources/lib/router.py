@@ -107,10 +107,15 @@ def report_error(exc, where):
     elif isinstance(exc, errors.RateLimited):
         log.warning(f"{where}: rate limited")
         ui.notify("NovaFlix", ui.string(30023), error=True)
-    elif isinstance(exc, (errors.NetworkError, errors.HttpError)):
-        # Includes ServiceUnavailable. Expected outages: no traceback needed.
+    elif isinstance(exc, errors.NetworkError):
+        # No answer at all: the only case that is about the internet connection.
         log.warning(f"{where}: {exc}")
         ui.notify("NovaFlix", ui.string(30022), error=True)
+    elif isinstance(exc, errors.HttpError):
+        # The service answered with an error (includes ServiceUnavailable); the internet works
+        # (stick 2026-11-07: a TorBox 404 was shown as "check your internet connection").
+        log.warning(f"{where}: {exc}")
+        ui.notify("NovaFlix", ui.string(30574) % exc.status, error=True)
     else:
         # Last-resort guard: log redacted traceback, tell the user, never hang Kodi.
         log.exception(f"{where} failed")

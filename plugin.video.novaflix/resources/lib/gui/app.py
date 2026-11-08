@@ -54,6 +54,17 @@ def genre_tab(key):
     return media.TV if arg == media.TV else media.MOVIE
 
 
+@contextlib.contextmanager
+def _reported(where):
+    """Kodi callbacks (onClick, onAction): any error is shown the usual way (DEC-035) instead of a raw
+    Kodi traceback with nothing on screen."""
+    from resources.lib import router
+    try:
+        yield
+    except Exception as exc:
+        router.report_error(exc, where)
+
+
 class AppWindow(xbmcgui.WindowXML):
     app = None
 
@@ -62,11 +73,11 @@ class AppWindow(xbmcgui.WindowXML):
             self.app.on_init()
 
     def onAction(self, action):
-        with self.app.busy():
+        with self.app.busy(), _reported("app window"):
             self.app.on_action(action)
 
     def onClick(self, control_id):
-        with self.app.busy():
+        with self.app.busy(), _reported("app window"):
             self.app.on_click(control_id)
 
 
@@ -89,8 +100,11 @@ class GridView:
         self.chip_focus = None  # the chip part to keep focus on after a chip changed the list
         self.tabs = []
         self.tab_focus = False  # a tab changed the list: focus stays on the tabs
+        self.keep_position = None  # refresh(): the card to select again once the list is back
 
-    def load(self, key):
+    def load(self, key, keep_position=None):
+        self.app.loader.cancel()  # a reload (chip, tab, refresh) drops the older list's late results
+        self.keep_position = keep_position
         self.key, self.cards, self.page, self.more = key, [], 1, False
         self.app.checks.reset()
         w = self.app.window
@@ -118,6 +132,10 @@ class GridView:
             return  # another list, or a page of this list from before it was reloaded
         self.loading = False
         self.app.window.setProperty("loading", "")
+        if error and self.cards:  # a later page failed: say so, keep the list (scrolling on tries again)
+            self.page -= 1
+            self.app.report(error)
+            return
         if error:
             self.app.report(error)
             self.app.back()
@@ -154,8 +172,13 @@ class GridView:
             elif self.tabs and self.tab_focus:
                 w.setFocusId(ids.GRID_TABS)
                 self.tab_focus = False
+            elif page.cards and self.keep_position is not None:
+                control.selectItem(min(self.keep_position, len(page.cards) - 1))  # back from a title: same card
+                self.app.checks.follow_grid(self.cid, self.cards, control.getSelectedPosition())
+                w.setFocusId(self.cid)
             elif page.cards:
                 w.setFocusId(self.cid)
+            self.keep_position = None
             if genre_tab(key) and page.cards:
                 tiles = list(page.cards)
                 self.app.loader.start({f"pictures:{key}": lambda: lists.genre_pictures(tiles)}, self._pictures)
@@ -234,7 +257,8 @@ class GridView:
 
     def refresh(self):
         if self.key.partition(":")[0] in ("continue", "mylist"):
-            self.load(self.key)
+            position = self.app.window.getControl(self.cid).getSelectedPosition()
+            self.load(self.key, keep_position=max(position, 0))
 
 
 class App:
@@ -556,6 +580,8 @@ class App:
             return self.home.selected(focus)
         if focus in ids.RELATED_ROWS:
             return self.related.selected(focus)
+        if focus in (ids.SEARCH_FILMS, ids.SEARCH_SHOWS):
+            return self.search.selected(focus)
         return None
 
     def _context_menu(self):

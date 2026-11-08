@@ -16,7 +16,8 @@ from resources.lib.storage.watching import WatchHistory
 
 
 def play_url(url):
-    xbmc.executebuiltin(f"PlayMedia({url})")
+    # noresume: NovaFlix asks Resume / From start itself and the service seeks (owner, 2026-11-07: Kodi asked again)
+    xbmc.executebuiltin(f"PlayMedia({url},noresume)")
 
 
 def watch(media_type, tmdb_id, season=None, episode=None, resume_s=0):

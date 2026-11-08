@@ -191,3 +191,47 @@ def test_rate_limiter_raises_when_wait_too_long(monkeypatch):
 def test_default_rate_limits_match_design():
     assert http.RATE_LIMITS["api.themoviedb.org"] == 120
     assert http.DEFAULT_RATE_LIMIT == 60
+
+
+def test_rate_limiter_is_safe_across_threads(monkeypatch):
+    """Two threads must never both take the last slot: the window never holds more than the limit."""
+    import collections
+    import threading
+    import time
+    limit = 5
+    overfull = []
+
+    class Watched(collections.deque):
+        def append(self, value):
+            super().append(value)
+            if len(self) > limit:
+                overfull.append(len(self))
+
+    now = [1000.0]
+
+    def clock():
+        time.sleep(0.0005)  # make a thread switch between the check and the append likely
+        return now[0]
+
+    def fake_sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(http, "_history", collections.defaultdict(Watched))
+    monkeypatch.setattr(http, "_clock", clock)
+    monkeypatch.setattr(http, "_sleep", fake_sleep)
+    monkeypatch.setattr(http, "MAX_LIMITER_WAIT", 1000)
+    monkeypatch.setitem(http.RATE_LIMITS, "limited.example.com", limit)
+    errors_seen = []
+
+    def go():
+        try:
+            http._wait_for_rate_limit("limited.example.com")
+        except Exception as exc:
+            errors_seen.append(exc)
+
+    threads = [threading.Thread(target=go) for _ in range(40)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert errors_seen == [] and overfull == []
