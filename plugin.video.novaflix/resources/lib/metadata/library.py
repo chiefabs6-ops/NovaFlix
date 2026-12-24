@@ -144,25 +144,29 @@ class Library:
         return [media.Episode.from_dict(e) for e in cached] if cached is not None else None
 
     def episodes(self, title, season):
-        """Episodes of a season that have aired (air date today or earlier). Undated episodes are
-        listed only when the whole season is undated; next to dated ones they are announced, not aired."""
+        """Episodes of a season that have aired (air date today or earlier). Undated episodes next to
+        dated ones are announced, not aired. A wholly undated season counts only when TMDB's last aired
+        episode is in it or in a later one; a show without any dates at all has every season listed."""
         all_episodes = self._season(title, season)
         if all(not e.air_date for e in all_episodes):
-            return all_episodes
+            if title.last_aired:
+                return all_episodes if season <= title.last_aired[0] else []
+            dated = title.date or any(s.air_date for s in title.seasons)
+            return [] if dated else all_episodes
         today = _today()
         return [e for e in all_episodes if e.air_date and e.air_date <= today]
 
-    def next_episode(self, title, season, episode):
+    def next_episode(self, title, season, episode, watched=()):
         """(season, episode) to play after this one if it has aired, else None. Never a special (season 0).
-        Gaps in TMDB's numbering are skipped; a next season may continue the numbering."""
+        Gaps in TMDB's numbering and seasons without episodes are skipped; a next season may continue the
+        numbering. Episodes in `watched` ((season, episode) pairs) are passed over."""
         if title.is_movie or season < 1:
             return None
-        later_here = [e.number for e in self.episodes(title, season) if e.number > episode]
-        if later_here:
-            return season, min(later_here)
-        later = sorted(s.number for s in title.seasons if s.number > season)
-        if later:
-            aired = [e.number for e in self.episodes(title, later[0])]
-            if aired:
-                return later[0], min(aired)
+        for number in [season] + sorted(s.number for s in title.seasons if s.number > season):
+            aired = [e.number for e in self.episodes(title, number) if number > season or e.number > episode]
+            unwatched = [n for n in aired if (number, n) not in watched]
+            if unwatched:
+                return number, min(unwatched)
+            if number > season and not aired and self._season(title, number):
+                return None  # announced, not aired: nothing after it has aired either
         return None

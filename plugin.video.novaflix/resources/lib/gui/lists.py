@@ -214,8 +214,9 @@ def _continue_cards(network, limit=None):
     library = Library()
     online = network and library.has_token
     today = datetime.date.today()
+    history = WatchHistory(paths.profile_dir())
     out = []
-    for row in WatchHistory(paths.profile_dir()).continue_watching():
+    for row in history.continue_watching():
         next_ref, upcoming = None, None
         if row["watched"] and row["media_type"] == media.MOVIE:
             continue
@@ -224,8 +225,10 @@ def _continue_cards(network, limit=None):
             try:
                 if title is None:
                     raise errors.NovaFlixError("no details")
-                next_ref = library.next_episode(title, row["season"], row["episode"])
-            except errors.NovaFlixError as exc:
+                states = history.states(row["media_type"], row["tmdb_id"])
+                next_ref = library.next_episode(title, row["season"], row["episode"],
+                                                watched={ref for ref, state in states.items() if state[2]})
+            except Exception as exc:  # noqa: BLE001 - one bad title never empties the row
                 log.warning(f"continue watching: next of {row['media_type']}:{row['tmdb_id']} unknown: {exc}")
                 next_ref = ()  # unknown: open the title page
             else:
@@ -274,7 +277,11 @@ def _continue_kind(row, next_ref, upcoming):
 
 def _air_date(library, title, ref):
     """The episode's air date from the saved season (never the network); None when not saved."""
-    episodes = library.cached_season_episodes(title, ref[0]) or []
+    try:
+        episodes = library.cached_season_episodes(title, ref[0]) or []
+    except Exception as exc:  # noqa: BLE001 - costs this card its tag, never the whole row
+        log.warning(f"continue watching: season {ref[0]} of {title.key}: {type(exc).__name__}: {exc}")
+        return None
     return next((e.air_date for e in episodes if e.number == ref[1]), None)
 
 
@@ -401,5 +408,5 @@ def _service_files(torrent_id):
         path = (f.get("path") or "").lstrip("/")
         if f.get("selected") and VIDEO.search(path):
             url = router.build_url("rd/play", torrent=info.get("id"), file=f.get("id"))
-            rows.append(cards.tile(path, ("plugin_play", url), icon="movie"))
+            rows.append(cards.tile(path.rsplit("/", 1)[-1], ("plugin_play", url), icon="movie"))
     return Page(info.get("filename") or "", rows)

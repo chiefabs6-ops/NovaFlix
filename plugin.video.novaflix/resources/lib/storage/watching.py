@@ -48,6 +48,10 @@ class WatchHistory:
 
     def mark_many(self, media_type, tmdb_id, numbers, watched=True):
         """Manual mark of many (season, episode) at once: one connection, one transaction."""
+        numbers = sorted((int(s), int(e)) for s, e in numbers)
+        # Each row 1 ms later than the one before, none in the future: the title page and Continue
+        # Watching take a show's newest row, which must be the last episode.
+        start = _clock() - len(numbers) / 1000
         conn = db.open_user_db(self._directory)
         try:
             conn.execute("BEGIN")
@@ -55,7 +59,8 @@ class WatchHistory:
                 "INSERT INTO watch_history (media_type, tmdb_id, season, episode, position_s, duration_s, watched, "
                 "updated_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?) ON CONFLICT(media_type, tmdb_id, season, episode) "
                 "DO UPDATE SET position_s = 0, watched = excluded.watched, updated_at = excluded.updated_at",
-                [(media_type, int(tmdb_id), int(s), int(e), int(bool(watched)), _clock()) for s, e in numbers])
+                [(media_type, int(tmdb_id), s, e, int(bool(watched)), start + n / 1000)
+                 for n, (s, e) in enumerate(numbers)])
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -101,13 +106,18 @@ class WatchHistory:
                          "WHERE media_type = ? AND tmdb_id = ?", (media_type, int(tmdb_id)))
         return rows[0] if rows else (None, None)
 
-    def continue_watching(self, limit=50):
-        """Started titles, most recent first: the latest history row of each title plus its saved title."""
+    def continue_watching(self, limit=500):
+        """Started titles, most recent first: the latest history row of each title plus its saved title.
+        A row that is neither watched nor has a resume point (under a minute, or marked unwatched) does not
+        count. Finished titles are in it too (the caller leaves them out), so the limit is far above what
+        anyone has."""
         rows = self._run(
             "SELECT h.media_type, h.tmdb_id, p.title, p.poster, p.backdrop, p.year, h.season, h.episode, "
             "h.position_s, h.duration_s, h.watched, h.updated_at FROM watch_history h JOIN title_prefs p "
-            "ON p.media_type = h.media_type AND p.tmdb_id = h.tmdb_id WHERE p.title IS NOT NULL AND h.updated_at = "
-            "(SELECT MAX(updated_at) FROM watch_history WHERE media_type = h.media_type AND tmdb_id = h.tmdb_id) "
+            "ON p.media_type = h.media_type AND p.tmdb_id = h.tmdb_id WHERE p.title IS NOT NULL AND "
+            "(h.watched = 1 OR h.position_s > 0) AND h.updated_at = "
+            "(SELECT MAX(updated_at) FROM watch_history WHERE media_type = h.media_type AND tmdb_id = h.tmdb_id "
+            "AND (watched = 1 OR position_s > 0)) "
             "ORDER BY h.updated_at DESC LIMIT ?", (int(limit),))
         keys = ("media_type", "tmdb_id", "title", "poster", "backdrop", "year", "season", "episode", "position_s",
                 "duration_s", "watched", "updated_at")

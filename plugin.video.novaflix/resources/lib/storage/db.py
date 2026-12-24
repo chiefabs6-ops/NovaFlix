@@ -24,8 +24,11 @@ def _migrate(conn, steps):
         raise errors.SchemaTooNew(f"user.db schema v{current} is newer than this NovaFlix (v{len(steps)})")
     for version in range(current, len(steps)):
         # executescript would auto-commit; run statements one by one in a transaction.
-        conn.execute("BEGIN")
+        conn.execute("BEGIN IMMEDIATE")  # the write lock first, then look at the version again
         try:
+            if conn.execute("PRAGMA user_version").fetchone()[0] > version:
+                conn.execute("ROLLBACK")  # the other NovaFlix process has just done this step
+                continue
             for statement in steps[version].split(";"):
                 if statement.strip():
                     conn.execute(statement)
