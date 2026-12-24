@@ -172,7 +172,7 @@ def _title_url(session, season, episode, resume_s=None):
     from resources.lib.views import watch
     if session.media_type == "movie":
         season = episode = None
-    return watch.watch_url(session.media_type, session.tmdb_id, season, episode, resume_s)
+    return watch.watch_url(session.media_type, session.tmdb_id, season, episode, resume_s, session.audio)
 
 
 def retry_url(session):

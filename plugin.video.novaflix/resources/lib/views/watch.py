@@ -1,7 +1,7 @@
 """Source list and playback for TMDB movies and episodes (Plan 3): plugin route `watch`.
 
 Params: type (movie | tv), id (TMDB id), s / e (TMDB season / episode; not for movies),
-resume (seconds), refresh=1 (search again instead of using saved sources).
+resume (seconds), lang (the language tab to open, "pl"), refresh=1 (search again instead of using saved sources).
 Releases are found by IMDb id (Torrentio) and listed in an English and a Polish tab that never
 mix (sources/language.py), the owner picks (DEC-004) and TorBox plays it through the shared resolver.
 """
@@ -22,9 +22,9 @@ CANDIDATE_TTL = sources.CANDIDATE_TTL
 PARTIAL_TTL = 5 * 60   # a provider did not answer: good enough for a second look, searched again soon
 
 
-def watch_url(media_type, tmdb_id, season=None, episode=None, resume=None):
+def watch_url(media_type, tmdb_id, season=None, episode=None, resume=None, lang=None):
     return router.build_url("watch", type=media_type, id=tmdb_id, s=season, e=episode,
-                            resume=int(resume) if resume else None)
+                            resume=int(resume) if resume else None, lang=lang)
 
 
 def _cache_key(title, season, episode):
@@ -169,7 +169,7 @@ def _choose(request, window):
             request, service.client(), wanted, kept, filters, False, last_group, last_resolution, heading_base,
             lambda rd, picked, tab: _play(request, rd, library, title, season, episode, wanted, picked, heading_base,
                                           tab), note,
-            row_note, tabs, window=window, auto=params.get("auto") == "1")
+            row_note, tabs, window=window, auto=params.get("auto") == "1", prefer=params.get("lang"))
     finally:
         ui.clear_window_property("novaflix.source_title")
         for key in ("art", "meta", "count", "sub"):

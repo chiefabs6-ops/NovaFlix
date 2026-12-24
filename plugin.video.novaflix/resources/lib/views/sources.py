@@ -261,22 +261,24 @@ def _report(outcomes):
 
 
 def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
-                note=None, row_note=None, language_tabs=None, window=None, auto=False):
+                note=None, row_note=None, language_tabs=None, window=None, auto=False, prefer=None):
     """_pick_source with its window: the finding-sources window (_OpenWindow), still open after a search."""
     window = window or _OpenWindow()
     try:
         return _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution,
-                            heading_base, play_fn, note, row_note, language_tabs, window, auto)
+                            heading_base, play_fn, note, row_note, language_tabs, window, auto, prefer)
     finally:
         window.close()
 
 
 def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
-                 note, row_note, language_tabs, window, auto):
+                 note, row_note, language_tabs, window, auto, prefer):
     """The source list (DEC-004, DEC-021..025, DEC-053) until the owner plays one or leaves.
     play_fn(rd, picked, language tab or None) -> play.PLAYED | play.BACK | play.STOP. `note` is added to the heading
     (e.g. how many other-language releases were hidden). language_tabs: {language: candidates}
-    (sources/language.py); the languages never mix, `candidates` is then unused. True when something plays."""
+    (sources/language.py); the languages never mix, `candidates` is then unused. auto: play the best pick without the
+    list. prefer: the language tab to open first (Up next after a source from the Polish tab); without sources there
+    nothing plays by itself, the list opens (owner, 2026-12-24). True when something plays."""
     needed, show_blocked = 2, False  # DEC-053: check until 2 playable
     tier, sort = ALL_TIERS, ranking.BEST  # quality tab and order the owner picked
     cap_gb = auto_pick_cap_gb(ui.addon().getSettingInt("auto_pick_max_gb"))
@@ -293,6 +295,10 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
         lang_counts = {t: len(build(found).shown) for t, found in language_tabs.items()}
         lang = first_lang = next((t for t, n in lang_counts.items() if n),
                                  next((t for t, found in language_tabs.items() if found), None))
+        if lang_counts.get(prefer):
+            lang = first_lang = prefer
+    if prefer and lang != prefer:
+        auto = False
 
     while True:
         if lang is not None:

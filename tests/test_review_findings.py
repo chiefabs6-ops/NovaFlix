@@ -122,3 +122,42 @@ def test_a_film_that_failed_is_tried_again_without_season(mon, announce):
     xbmcgui.yesno_answers.append(True)
     fails_to_open(mon)
     assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=movie&id=9&resume=60)"
+
+
+# -- Up next stays Polish (owner, 2026-12-24) -------------------------------------------------------------------------------
+
+def test_up_next_after_a_polish_source_asks_for_polish(mon):
+    start(mon, audio="pl")
+    play_to(mon, LENGTH - 80, 0)
+    xbmcgui.xml_dialogs[-1].onClick(9000)
+    mon.onPlayBackStopped()
+    mon.tick(1)
+    assert xbmc.builtins_executed[-1] == NEXT_URL.replace("&auto=1", "&lang=pl&auto=1")
+
+
+EN, PL = "c" * 40, "d" * 40
+
+
+@pytest.mark.parametrize("polish,ready,plays,opens", [
+    (True, (EN, PL), PL, None), (True, (EN,), None, "Polish"), (False, (EN,), None, "English")],
+    ids=["ready", "not ready", "no Polish"])
+def test_what_up_next_does_with_polish(monkeypatch, polish, ready, plays, opens):
+    import xbmcaddon
+    import test_torbox
+    import test_watch
+    from resources.lib import router
+    from resources.lib.views import play
+    xbmcaddon.settings.update(torbox_api_key=test_torbox.KEY, tmdb_token=test_watch.TOKEN, torrentio_enabled=True)
+    streams = [test_watch.stream(EN, "Dune.2021.2160p.WEB-DL.x265-GRP", "Dune.2021.2160p.mkv")]
+    if polish:
+        streams.append(test_watch.stream(PL, "Dune.2021.Lektor.PL.1080p.WEB-DL", "Dune.2021.PL.1080p.mkv"))
+    test_watch.Net(test_torbox.FakeTorBox(cached=ready), streams)
+    chosen = []
+    monkeypatch.setattr(play, "resolve_choice", lambda resolver, c, *a: chosen.append(c.info_hash) or play.STOP)
+    router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631&lang=pl&auto=1"])
+    assert chosen == ([plays] if plays else [])
+    assert bool(xbmcgui.select_calls) is bool(opens)
+    if polish and opens:
+        assert "Polish" in xbmcgui.select_calls[0][0]
+    elif opens:
+        assert "Polish" not in xbmcgui.select_calls[0][0]
