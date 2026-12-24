@@ -22,6 +22,7 @@ ROUTES = {
     "launch": "resources.lib.views.home:launch",
     "clear_cache": "resources.lib.views.maintenance:clear_cache",
     "watch": "resources.lib.views.watch:choose",
+    "play/ready": "resources.lib.views.play:ready",       # the last step of ui.play
     "rd/cloud": "resources.lib.views.sources:cloud",      # My TorBox
     "rd/torrent": "resources.lib.views.sources:torrent",
     "rd/play": "resources.lib.views.sources:rd_play",
@@ -29,7 +30,7 @@ ROUTES = {
 }
 
 
-# Kodi waits for setResolvedUrl on these; failures must answer False, not end a directory.
+# Kodi waits for setResolvedUrl on these: they are answered at once (ui.begin_play_route), before anything else.
 PLAYABLE = {"watch", "rd/play"}
 
 
@@ -38,6 +39,7 @@ class Request:
     handle: int
     path: str
     params: dict = field(default_factory=dict)
+    resume: bool = False    # Kodi's own list asked "Resume from ..." and the owner said yes
 
 
 def build_url(path, **params):
@@ -51,7 +53,8 @@ def parse(argv):
     """Turn Kodi's sys.argv (url, handle, query) into a Request."""
     path = urlsplit(argv[0]).path.strip("/")
     query = argv[2][1:] if len(argv) > 2 and argv[2].startswith("?") else ""
-    return Request(handle=int(argv[1]), path=path, params=dict(parse_qsl(query)))
+    return Request(handle=int(argv[1]), path=path, params=dict(parse_qsl(query)),
+                   resume=len(argv) > 3 and argv[3] == "resume:true")
 
 
 def setup():
@@ -62,16 +65,17 @@ def setup():
     http.configure(ca_file=paths.ca_file(), version=ui.addon().getAddonInfo("version"))
 
 
-def dispatch(argv):
+def dispatch(argv, stopped=None):
+    """stopped: an xbmc.Monitor made when the script began (default.py)."""
     started = time.monotonic()
     try:
-        _dispatch(argv)
+        _dispatch(argv, stopped)
     finally:
         # Path only; query strings may hold search text and never reach the log.
         log.debug(f"route /{urlsplit(argv[0]).path.strip('/')} took {int((time.monotonic() - started) * 1000)} ms")
 
 
-def _dispatch(argv):
+def _dispatch(argv, stopped=None):
     setup()
     request = parse(argv)
     target = ROUTES.get(request.path)
@@ -80,12 +84,21 @@ def _dispatch(argv):
         ui.end_directory(request.handle, succeeded=False)
         return
     module_name, func_name = target.split(":")
-    view = getattr(importlib.import_module(module_name), func_name)
+    playable = request.path in PLAYABLE
+    if playable and not ui.begin_play_route(request, stopped):
+        log.info("play route ends: cancelled, or another one has just begun")
+        return
     try:
-        view(request)
+        getattr(importlib.import_module(module_name), func_name)(request)
     except Exception as exc:
-        _end_failed(request)
+        if playable:
+            ui.window_opens()
+        elif request.handle >= 0:
+            ui.end_directory(request.handle, succeeded=False)
         report_error(exc, request.path or "home")
+    finally:
+        if playable:
+            ui.end_play_route()
 
 
 def report_error(exc, where):
@@ -104,6 +117,9 @@ def report_error(exc, where):
         from resources.lib.debrid import service
         name = service.label()
         ui.ok(name, ui.string(30136) % (name, str(exc).replace(f"{name}: ", "")))
+    elif isinstance(exc, errors.SchemaTooNew):
+        log.warning(f"{where}: {exc}")
+        ui.ok("NovaFlix", ui.string(30575))
     elif isinstance(exc, errors.RateLimited):
         log.warning(f"{where}: rate limited")
         ui.notify("NovaFlix", ui.string(30023), error=True)
@@ -120,10 +136,3 @@ def report_error(exc, where):
         # Last-resort guard: log redacted traceback, tell the user, never hang Kodi.
         log.exception(f"{where} failed")
         ui.notify("NovaFlix", ui.string(30021), error=True)
-
-
-def _end_failed(request):
-    if request.path in PLAYABLE:
-        ui.resolve_failed(request.handle)
-    elif request.handle >= 0:
-        ui.end_directory(request.handle, succeeded=False)

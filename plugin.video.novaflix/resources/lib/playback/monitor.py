@@ -164,7 +164,7 @@ class PlaybackMonitor(xbmc.Player):
     def onPlayBackError(self):
         session = self._finish(ended=False)
         if session and ui.confirm("NovaFlix", ui.string(30220)):
-            xbmc.executebuiltin(f"PlayMedia({retry_url(session)})")
+            ui.run_plugin(retry_url(session))
 
     # -- work --------------------------------------------------------------------
 
@@ -348,7 +348,7 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self._finish(ended=False)  # stopped without a stop event: save and clean up now
         if kind == "choose":
-            xbmc.executebuiltin(f"PlayMedia({url})")
+            ui.run_plugin(url)
         else:
             self._return_to_show(page)
 

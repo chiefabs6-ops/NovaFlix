@@ -82,6 +82,11 @@ class Dialog:
         yesno_calls.append((heading, message))
         return yesno_answers.pop(0) if yesno_answers else True
 
+    def yesnocustom(self, heading, message, customlabel, nolabel="", yeslabel="", autoclose=0, defaultbutton=None):
+        """1 Yes, 0 No, 2 the custom button, -1 Back. The answers are yesno's; None stands for Back."""
+        answer = self.yesno(heading, message)
+        return -1 if answer is None else int(answer)
+
     def ok(self, heading, message):
         ok_calls.append((heading, message))
         return True

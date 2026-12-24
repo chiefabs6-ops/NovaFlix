@@ -418,6 +418,8 @@ class App:
 
     def on_action(self, action):
         action_id = action.getId()
+        if action_id in ids.ACTION_BACK and ui.back_is_held():
+            return  # meant for the popup that just closed, or a video is about to open
         if action_id in ids.ACTION_BACK and self.window.getFocusId() in (ids.SIDEBAR, ids.SIDEBAR_SETTINGS):
             self.focus_view()  # Back closes the open menu first...
             if self.window.getFocusId() in (ids.SIDEBAR, ids.SIDEBAR_SETTINGS):

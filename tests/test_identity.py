@@ -102,5 +102,5 @@ def test_every_string_id_in_code_exists():
 
 def test_only_title_routes():
     from resources.lib import router
-    assert set(router.ROUTES) == {"", "settings", "launch", "clear_cache", "watch", "rd/cloud", "rd/torrent",
+    assert set(router.ROUTES) == {"", "settings", "launch", "clear_cache", "watch", "play/ready", "rd/cloud", "rd/torrent",
                                   "rd/play", "rd/add_magnet"}

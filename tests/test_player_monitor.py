@@ -16,7 +16,7 @@ from resources.lib.storage.watching import WatchHistory
 LENGTH = 2800.0
 TOKEN = "eyJTESTTOKEN0000000000.eyJTESTPAYLOAD000000000.TESTSIGNATURE000000000"
 BB_S1E7 = {"type": "tv", "id": 1396, "season": 1, "episode": 7}
-NEXT_URL = "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
+NEXT_URL = "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
 
 
 # -- session timing -----------------------------------------------------------------
@@ -166,7 +166,7 @@ def test_playback_error_offers_another_source(mon):
     xbmcgui.yesno_answers.append(True)
     mon.onPlayBackError()
     assert "Choose another source" in xbmcgui.yesno_calls[-1][1]
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=7)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=7)"
 
 
 def test_list_refreshes_after_stop_when_showing_novaflix(mon):

@@ -34,7 +34,7 @@ def test_confirm_yes_no_and_back():
     xbmcgui.modal_scripts.extend([click(ids.CONFIRM_YES), click(ids.CONFIRM_NO), back])
     assert ui.confirm("TorBox", "Download it?") is True
     assert ui.confirm("TorBox", "Download it?") is False
-    assert ui.confirm("TorBox", "Download it?") is False
+    assert ui.confirm("TorBox", "Download it?") is None  # Back: no answer given
     window = xbmcgui.xml_dialogs[-1]
     assert window.xml_file == "novaflix-confirm.xml" and window.properties["message"] == "Download it?"
 

@@ -19,6 +19,7 @@ from resources.lib.storage.watching import WatchHistory
 from resources.lib.views import play, sources
 
 CANDIDATE_TTL = sources.CANDIDATE_TTL
+PARTIAL_TTL = 5 * 60   # a provider did not answer: good enough for a second look, searched again soon
 
 
 def watch_url(media_type, tmdb_id, season=None, episode=None, resume=None):
@@ -40,10 +41,12 @@ def discover_and_save(wanted, title, season, episode, found_settings, cache, can
     """Search the providers and save the result where the source list and availability read it."""
     outcomes, candidates = discovery.discover(wanted, found_settings, service.client(), cancelled=cancelled,
                                               on_done=on_done, stop=stop)
-    # Don't cache an all-failed result, nor one cut short by "Show what's found": next open should search again.
-    if any(v in ("ok", "empty") for v in outcomes.values()) and "stopped" not in outcomes.values():
+    # Don't cache an all-failed result, nor one cut short (Cancel, "Show what's found"): next open should search again.
+    found = outcomes.values()
+    if any(v in ("ok", "empty") for v in found) and "stopped" not in found and not cancelled():
         cache.set(_cache_key(title, season, episode),
-                  {"candidates": [c.to_dict() for c in candidates], "outcomes": outcomes}, CANDIDATE_TTL)
+                  {"candidates": [c.to_dict() for c in candidates], "outcomes": outcomes},
+                  PARTIAL_TTL if "failed" in found else CANDIDATE_TTL)
     return outcomes, candidates
 
 
@@ -54,14 +57,16 @@ def step_result(outcome, count):
     return ui.string({"empty": 30562, "skipped": 30559, "stopped": 30564}.get(outcome, 30560))
 
 
-def _find(wanted, title, season, episode, found_settings, refresh):
-    """(candidates, outcomes, progress). The progress window stays open (None when the sources were saved) so
-    the source list's TorBox cache check carries on in it (board 7); the caller closes it."""
+def _find(wanted, title, season, episode, found_settings, refresh, progress=None):
+    """(candidates, outcomes, progress), or None when the owner cancelled. The progress window stays open (None with
+    Kodi's own look when the sources were saved) so the source list's TorBox cache check carries on in it (board 7);
+    the caller closes it."""
     cache = Cache(paths.profile_dir())
     cached = None if refresh else cache.get(_cache_key(title, season, episode))
     if cached is not None:
-        return [Candidate.from_dict(c) for c in cached["candidates"]], cached["outcomes"], None
-    progress = ui.Progress(_heading(title, season, episode).replace(" — ", " · "), ui.string(30146))
+        return [Candidate.from_dict(c) for c in cached["candidates"]], cached["outcomes"], progress
+    if progress is None:
+        progress = ui.Progress(_heading(title, season, episode).replace(" — ", " · "), ui.string(30146), steps=True)
     names = {"torrentio": "Torrentio", "rdcloud": ui.string(30554) % service.label()}
     for key in (["torrentio"] if found_settings.torrentio_enabled else []) + ["rdcloud"]:
         progress.step(key, names[key], "busy", ui.string(30558))
@@ -79,7 +84,7 @@ def _find(wanted, title, season, episode, found_settings, refresh):
         raise
     if progress.cancelled():
         progress.close()
-        progress = None
+        return None
     return candidates, outcomes, progress
 
 
@@ -101,9 +106,14 @@ def presearch(title, season, episode, cancelled=lambda: False):
 
 
 def choose(request):
-    """Movie or episode selected: find releases, let the owner pick (DEC-004), then play."""
-    if not _choose(request):
-        ui.resolve_failed(request.handle)
+    """Movie or episode selected: find releases, let the owner pick (DEC-004), then play. The finding-sources window
+    opens first, so there is something to see and to cancel from the start."""
+    progress = ui.Progress("", ui.string(30146), steps=True) if ui.styled() else None
+    try:
+        _choose(request, progress)
+    finally:
+        if progress is not None:
+            progress.close()  # a second close does nothing
 
 
 def _number(value):
@@ -117,21 +127,27 @@ def source_meta(title, season, episode, found):
     return " · ".join(p for p in parts if p)
 
 
-def _choose(request):
+def _choose(request, progress=None):
     params = request.params
     media_type, tmdb_id = params["type"], int(params["id"])
     season, episode = _number(params.get("s")), _number(params.get("e"))
     library = Library()
     title = library.title(media_type, tmdb_id)
     heading_base = _heading(title, season, episode)
+    if progress is not None:
+        progress.heading(heading_base.replace(" — ", " · "))
     if not title.imdb_id:
+        if progress is not None:
+            progress.close()
         ui.ok(heading_base, ui.string(30405))
         return False
     episode_name = None if title.is_movie else _episode_name(library, title, season, episode)
     wanted = discovery.for_title(title, season, episode, episode_name)
     filters, found_settings = sources._settings()
-    candidates, outcomes, progress = _find(wanted, title, season, episode, found_settings,
-                                           params.get("refresh") == "1")
+    found = _find(wanted, title, season, episode, found_settings, params.get("refresh") == "1", progress)
+    if found is None:  # cancelled: no list
+        return False
+    candidates, outcomes, progress = found
     try:  # the finding-sources window closes if anything below fails before the list takes it over
         sources._report(outcomes)
         tabs, hidden = language.tabs(candidates, title=wanted.titles)
@@ -206,5 +222,6 @@ def _play(request, rd, library, title, season, episode, wanted, candidate, headi
     else:
         info = {"Title": _episode_name(library, title, season, episode) or filename or title.title,
                 "TvShowTitle": title.title, "Season": season, "Episode": episode, "MediaType": "episode"}
-    ui.resolve(request.handle, url, info, {"poster": title.poster, "thumb": title.poster, "fanart": title.backdrop})
+    ui.play(url, info, {"poster": title.poster, "thumb": title.poster, "fanart": title.backdrop},
+            watch_url(title.media_type, title.tmdb_id, season, episode))
     return play.PLAYED

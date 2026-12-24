@@ -10,7 +10,7 @@ from helpers import FakeNet, fixture
 from resources.lib import errors, media
 from resources.lib.gui import app as app_mod, ids, lists, loader
 from resources.lib.gui.cards import Card
-from resources.lib.kodi import paths
+from resources.lib.kodi import paths, ui
 from resources.lib.storage.mylist import MyList
 from resources.lib.storage.watching import WatchHistory
 
@@ -207,9 +207,10 @@ def test_more_like_this_error_and_empty(app, monkeypatch):
 
 def test_watch_and_search_actions(app):
     app.run(("watch", "tv", 1396, 2, 3, 754))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=754,noresume)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&resume=754)"
+    ui.window_opens()  # the first one is up; a second press before that is ignored
     app.run(("watch", "movie", 438631, None, None, 0))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=movie&id=438631,noresume)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=movie&id=438631)"
     xbmcgui.input_answers.append("severance")
     app.run(("search_new",))
     assert app.stack[-1] == "search:severance"
@@ -421,7 +422,7 @@ def test_grid_checks_availability_of_the_cards_around_the_selection(app, monkeyp
 
 def test_search_action_searches_again(app):
     app.run(("search", "tv", 1396, 2, 3))
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&refresh=1,noresume)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3&refresh=1)"
 
 
 def test_chip_changes_the_list_and_back_still_leaves_it(app, monkeypatch):

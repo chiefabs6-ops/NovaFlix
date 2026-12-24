@@ -54,6 +54,7 @@ def run():
             except Exception:
                 log.exception("service housekeeping failed")
         try:
+            ui.end_lost_spinner()
             player.tick(now)
         except Exception:
             log.exception("player monitor failed")

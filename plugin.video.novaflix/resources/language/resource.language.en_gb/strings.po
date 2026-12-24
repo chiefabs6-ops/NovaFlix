@@ -1173,3 +1173,15 @@ msgstr ""
 msgctxt "#30574"
 msgid "The service answered with an error (HTTP %d). Try again in a moment."
 msgstr ""
+
+msgctxt "#30575"
+msgid "This NovaFlix is older than the one that saved your watch history. Please update NovaFlix. Your history was not changed."
+msgstr ""
+
+msgctxt "#30576"
+msgid "TorBox could not check the sources. They are listed as \"Not checked\"."
+msgstr ""
+
+msgctxt "#30577"
+msgid "%s could not start this source (HTTP %d). Try it again, or choose another one."
+msgstr ""

@@ -22,6 +22,7 @@ class _LoginWindow(xbmcgui.WindowXMLDialog):
 
     def onAction(self, action):
         if action.getId() in _BACK_ACTIONS:
+            ui.hold_back(ui.AFTER_POPUP_S)
             self.cancelled = True
             self.close()
 

@@ -9,11 +9,13 @@ Outcomes returned to the source list:
 import json
 import time
 
+from resources.lib import router
 from resources.lib.debrid.resolver import AmbiguousFile, BadSource, NotReady, Resolver
 from resources.lib.debrid import service
 from resources.lib.kodi import log, paths, ui
 from resources.lib.playback.monitor import HANDOFF_PROPERTY
 from resources.lib.storage.added import AddedTorrents
+from resources.lib.storage.watching import WatchHistory
 
 PLAYED, BACK, STOP = "played", "back", "stop"
 POLL_S = 5                 # ~12 RD calls a minute while downloading (limit 250/min)
@@ -66,12 +68,16 @@ def download_and_wait(resolver, torrent_id, candidate, wanted, heading, wait=Non
                     resolver.keep(torrent_id)
                     return STOP
                 else:
-                    resolver.remove(torrent_id)
+                    if choice == 2:  # Back: no choice made, so nothing is removed (owner, 2026-12-24)
+                        resolver.remove(torrent_id)
                     return BACK
             if wait(POLL_S):
                 # Q15a: ask each time whether to keep the download.
-                if ui.confirm(heading, ui.string(30506) % service.label(), yes=ui.string(30508), no=ui.string(30186),
-                              note=ui.string(30507) % service.label()):
+                answer = ui.confirm(heading, ui.string(30506) % service.label(), yes=ui.string(30508),
+                                    no=ui.string(30186), note=ui.string(30507) % service.label())
+                if answer is None:  # Back: no answer, so nothing is removed (owner, 2026-12-24)
+                    return STOP
+                if answer:
                     resolver.keep(torrent_id)
                     ui.notify(service.label(), ui.string(30188) % (service.label(), service.label()))
                 else:
@@ -91,10 +97,12 @@ def mark_blocked(info_hash):
 def resolve_choice(resolver, candidate, wanted, heading):
     """Stream for the chosen source: (url, filename), or BACK / STOP. Asks about ambiguous files
     and downloads; never switches to another source on its own (DEC-004)."""
+    ui.hold_back(ui.OPENING_S)  # the list has just closed and the spinner is not up yet
     chosen_file, torrent_id = None, None
     while True:
         try:
-            return resolver.resolve(candidate, wanted, chosen_file, torrent_id)
+            with ui.spinner():
+                return resolver.resolve(candidate, wanted, chosen_file, torrent_id)
         except AmbiguousFile as exc:
             index = ui.select(ui.string(30189), [path for _, path in exc.files])
             if index < 0:
@@ -118,15 +126,34 @@ def resolve_choice(resolver, candidate, wanted, heading):
 
 
 def hand_off(request, resolver, handoff):
-    """Tell the service what plays (IDs only, SEC-15): resume point and the torrent to clean up."""
+    """Tell the service what plays (IDs only, SEC-15): when, the resume point and the torrent to clean up."""
     added = AddedTorrents(paths.profile_dir())
     ours = resolver.torrent_id
-    resume = int(request.params.get("resume") or 0)
+    handoff["at"] = int(time.time())  # a stream that never starts is not the next video's
+    resume = resume_of(request, handoff)
     if resume > 0:
         handoff["resume_s"] = resume  # M12 screens: NovaFlix asks about resuming, the service seeks
     if ours and added.is_ours(ours) and not added.is_kept(ours):
         handoff["cleanup_torrent"] = str(ours)
     ui.set_window_property(HANDOFF_PROPERTY, json.dumps(handoff))
+
+
+def resume_of(request, handoff):
+    """Where to start: what a NovaFlix window asked for, or the saved position after "Resume from ..." in a Kodi list."""
+    if request.resume and not request.params.get("resume"):
+        states = WatchHistory(paths.profile_dir()).states(handoff["type"], handoff["id"])
+        return int(states.get((handoff["season"], handoff["episode"]), (0, 0, False))[0])
+    return int(request.params.get("resume") or 0)
+
+
+def ready(request):
+    """The last step (ui.play): Kodi asks for the stream that was just chosen."""
+    from resources.lib.kodi import handover
+    stream = handover.take(request.params.get("key", ""))
+    if stream is None:
+        ui.resolve_failed(request.handle)
+    else:
+        ui.resolve(request.handle, stream["url"], stream["info"], stream["art"])
 
 
 def play_account_file(request, rd, torrent_id, file_id):
@@ -135,9 +162,10 @@ def play_account_file(request, rd, torrent_id, file_id):
     candidate = Candidate(origin="rdcloud", release_name="", rd_torrent_id=torrent_id, rd_file_id=int(file_id))
     resolver = Resolver(rd, AddedTorrents(paths.profile_dir()))
     try:
-        url, filename = resolver.resolve(candidate, None)
+        with ui.spinner():
+            url, filename = resolver.resolve(candidate, None)
     except BadSource as exc:
         ui.ok(service.label(), ui.string(30191) % str(exc))
-        ui.resolve_failed(request.handle)
         return
-    ui.resolve(request.handle, url, {"Title": filename, "MediaType": "video"}, {})
+    ui.play(url, {"Title": filename, "MediaType": "video"}, {}, router.build_url(request.path, **request.params),
+            kodi_resumes=request.resume)

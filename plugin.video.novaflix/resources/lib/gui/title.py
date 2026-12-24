@@ -333,7 +333,8 @@ class TitlePage:
 
     def on_action(self, action):
         if action.getId() in ids.ACTION_BACK:
-            self.window.close()
+            if not ui.back_is_held():  # else meant for the popup that just closed, or a video is about to open
+                self.window.close()
         elif action.getId() in ids.ACTION_CONTEXT and self.window.getFocusId() == ids.SHOW_EPISODES:
             self._episode_menu()
 
