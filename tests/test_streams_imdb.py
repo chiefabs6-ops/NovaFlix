@@ -60,3 +60,39 @@ def test_title_words_do_not_make_a_film_an_extra():
                         "behaviorHints": {"filename": "The.Menu.2022.1080p.WEB-DL.x264-GRP.mkv"}}]}
     assert torrentio.parse_streams(raw, 1, None, None, True, titles=["The Menu"])
     assert torrentio.parse_streams(raw, 1, None, None, True) == []  # without the title it looks like a menu extra
+
+
+def stream(title, filename=None):
+    return {"streams": [{"infoHash": "a" * 40, "name": "Torrentio\n4k", "title": f"{title}\n👤 5 💾 1.2 GB ⚙️ 1337x",
+                         "behaviorHints": {"filename": filename} if filename else {}}]}
+
+
+def test_special_editions_are_listed_and_trailers_are_not():
+    name = "Aliens.1986.Special.Edition.1080p.BluRay.x265-RARBG"
+    assert torrentio.parse_streams(stream(name, name + ".mp4"), 1, None, None, True, ["Aliens"])
+    assert not torrentio.parse_streams(stream(name, "Aliens.Trailer.mp4"), 1, None, None, True, ["Aliens"])
+    assert not torrentio.parse_streams(stream(name + "\nAliens/Featurettes/Superior Firepower.mkv",
+    "Superior Firepower.mkv"),
+                                       1, None, None, True, ["Aliens"])
+
+
+def test_the_folder_says_the_season():
+    raw = stream("Cosmos Complete\nCosmos/Season 2/Episode 01.mkv", "Episode 01.mkv")
+    assert torrentio.parse_streams(raw, 1, None, (1, 1), False, ["Cosmos"]) == []
+    assert torrentio.parse_streams(raw, 1, None, (2, 1), False, ["Cosmos"])[0].file_name == "Episode 01.mkv"
+
+
+def test_1080p_from_an_uhd_disc_is_1080p():
+    found = torrentio.parse_streams(stream("Dune.2021.1080p.UHD.BluRay.x264-GRP"), 1, None, None, True, ["Dune"])
+    assert found[0].resolution == "1080p"
+
+
+def test_every_recorded_stream_of_the_episode_is_kept():
+    raw = fixture(SERIES)
+    found = torrentio.parse_streams(raw, 3, None, (2, 3), False, ["Breaking Bad", "Bit by a Dead Bee"])
+    assert len(found) == len(raw["streams"])
+    assert [c.file_name for c in found if c.match != "exact"] == [
+        "Breaking Bad - 2 Temporada [BluRay Rip 1080p][Cap. 203][AC3 5.1 Castellano-English-Subs][www.pctnew.com].mkv",
+        "203 Bit by a Dead Bee -- Укус мертвой пчелы.mkv", "03. Укус мертвой пчелы.mkv"]
+    raw = fixture(MOVIE)
+    assert len(torrentio.parse_streams(raw, 1, None, None, True, ["Dune"])) == len(raw["streams"])

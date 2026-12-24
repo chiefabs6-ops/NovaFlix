@@ -147,3 +147,32 @@ def test_warnings_are_coloured_on_the_details_line():
     clean = cand("Movie.2026.1080p.WEB-DL", "b" * 40)
     ranking.build([clean], ranking.Filters(), False)
     assert "[COLOR" not in sources.details_line(clean)
+
+
+# -- duplicates by file -------------------------------------------------------------------------
+
+def test_two_files_of_one_torrent_are_two_rows():
+    cuts = [cand("Blade Runner Cuts", "a" * 40, file_name="Final.Cut.mkv", file_idx=0),
+            cand("Blade Runner Cuts", "a" * 40, file_name="Workprint.mkv", file_idx=1)]
+    assert [c.file_name for c in ranking.dedupe(cuts + cuts)] == ["Final.Cut.mkv", "Workprint.mkv"]
+    # The same torrent once with and once without a file name is one source.
+    assert len(ranking.dedupe([cand("Movie", "b" * 40, file_name="Movie.mkv"), cand("Movie", "b" * 40)])) == 1
+
+
+def test_only_the_same_file_of_an_account_torrent_is_a_duplicate():
+    def mine(name):
+        return cand("Pack", "a" * 40, origin="rdcloud", rd_torrent_id="1", rd_file_id=1, file_name=name)
+    torrentio = cand("Pack", "a" * 40, file_name="Movie.2026.1080p.mkv")
+    assert [c.origin for c in ranking.dedupe([torrentio, mine("Pack/Movie 2026 1080p.mkv")])] == ["rdcloud"]
+    assert [c.origin for c in ranking.dedupe([torrentio, mine("Pack/Movie.2.2027.mkv")])] == ["rdcloud", "torrentio"]
+    assert [c.origin for c in ranking.dedupe([cand("Pack", "a" * 40), mine("Pack/Movie.mkv")])] == ["rdcloud"]
+
+
+def test_exclude_hevc_knows_every_spelling():
+    from resources.lib.sources import torrentio
+    for codec in ("H 265", "H.265", "x265", "HEVC", "h265"):
+        name = f"Show S01E05 1080p AMZN WEB-DL DDP5 1 {codec}-NTb"
+        raw = {"streams": [{"infoHash": "a" * 40, "title": f"{name}\n👤 5 💾 2 GB ⚙️ X"}]}
+        found = torrentio.parse_streams(raw, 5, None, (1, 5), False, ["Show"])
+        result = ranking.build(found, ranking.Filters(excluded_codecs=["HEVC"]), False, titles=["Show"])
+        assert result.hidden_by_filters == 1 and not result.shown, codec

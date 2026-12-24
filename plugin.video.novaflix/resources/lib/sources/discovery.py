@@ -64,10 +64,10 @@ def from_rdcloud(wanted, client):
         return SKIPPED, []
     torrents = client.torrents()
     out = []
-    for t in rdcloud.matching_torrents(torrents, wanted.show):
+    for t in rdcloud.matching_torrents(torrents, wanted.show, wanted.number, wanted.absolute, wanted.tvdb):
         info = client.torrent_info(t["id"])
         out.extend(rdcloud.candidates_from_info(info, wanted.number, wanted.absolute, wanted.tvdb, wanted.is_movie,
-                                                wanted.titles))
+                                                wanted.titles, wanted.show))
     return OK, out
 
 
