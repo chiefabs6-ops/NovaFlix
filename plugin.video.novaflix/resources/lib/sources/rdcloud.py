@@ -40,6 +40,9 @@ _PADDING = _COLLECTION | set(matcher.SUBTITLE_WORDS) | set(
     "special extended ultimate unrated uncut uncensored remastered restored theatrical directors director collectors "
     "collector anniversary deluxe definitive criterion edition version cut open matte imax 3d sbs hsbs "
     "extras bonus features featurettes specials with incl including plus bbc itv hbo netflix amazon disney max".split())
+# A country after a show's name tells two shows of one name apart: "The Office UK" is not the American one.
+_COUNTRIES = {"us": "US", "usa": "US", "uk": "GB", "gb": "GB", "au": "AU", "aus": "AU", "nz": "NZ", "ca": "CA", "can": "CA",
+              "ie": "IE"}
 # In front of a title. "Dr. House" is what "House" is called in many countries.
 _FRONT = set("complete bbc itv hbo netflix disney disneys dr".split())
 _SITE = re.compile(r"^\W*(?:www\.[\w-]+(?:\.[\w-]+)??\.[a-z]{2,6}|[\w-]+\.(?:com|org|net|info|to|me|ws|cc|tv|io|xyz|site))"
@@ -92,6 +95,7 @@ class _Title:
 
     def __init__(self, show, season=None):
         self.is_movie, self.year = show.is_movie, show.year
+        self.countries = set(getattr(show, "countries", None) or []) if not show.is_movie else set()
         self.keys = []
         for title in (show.title, getattr(show, "original_title", None)):
             words = _words(title or "")
@@ -183,6 +187,8 @@ class _Title:
         for i, word in enumerate(rest):
             if _YEAR.fullmatch(word) or _YEARS.fullmatch(word):
                 break
+            if self.countries and _COUNTRIES.get(word) and _COUNTRIES[word] not in self.countries:
+                return _Said(OTHER)
             if _TAG.fullmatch(word):
                 following = rest[i + 1] if word in _ORDINARY and i + 1 < len(rest) else ""
                 if _EPISODE.fullmatch(following) or _YEAR.fullmatch(following):
@@ -252,6 +258,13 @@ class _Title:
         several = bool(spans or "+" in name or (_COLLECTION | {"complete"}) & set(words))
         of_collection = self.collection and f" {' '.join(self.collection)} " in f" {' '.join(words)} "
         return several and bool(of_collection or self.said_by(name).kind == OTHER)
+
+
+def named_as(show, paths):
+    """The paths whose own file name is this title's, and of its year when it states one."""
+    title = _Title(show)
+    said = {path: title.said_by(re.split(r"[\\/]", path)[-1]) for path in paths}
+    return [path for path in paths if said[path].kind == SAME and said[path].year is not False]
 
 
 def matching_torrents(torrents, show, number=None, absolute=None, tvdb=None):

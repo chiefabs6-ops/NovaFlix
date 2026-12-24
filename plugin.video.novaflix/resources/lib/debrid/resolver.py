@@ -15,7 +15,7 @@ import time
 
 from resources.lib import errors
 from resources.lib.kodi import log
-from resources.lib.sources import matcher
+from resources.lib.sources import matcher, rdcloud
 
 READY = "downloaded"
 IN_PROGRESS = {"queued", "downloading", "compressing", "uploading"}
@@ -86,6 +86,8 @@ def pick_file(files, candidate, wanted):
     if len(videos) == 1:
         return videos[0]["id"]
     if wanted.is_movie:
+        ours = rdcloud.named_as(wanted.show, [f["path"] for f in videos])  # a pack of several films
+        videos = [f for f in videos if f["path"] in ours] or videos
         return max(videos, key=lambda f: f.get("bytes") or 0)["id"]
     hits = [f for f in videos
             if matcher.matches(matcher.parse(f["path"], titles), wanted.number, wanted.absolute, wanted.tvdb)]

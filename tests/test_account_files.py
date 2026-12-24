@@ -22,9 +22,9 @@ class Account:
     def __init__(self, *packs):
         self.packs, self.asked = packs, []
 
-    def torrents(self):
+    def torrents(self, limit=100, offset=0):
         return [{"id": str(i), "status": "downloaded", "filename": name, "hash": "%040x" % (i + 1)}
-                for i, (name, _) in enumerate(self.packs)]
+                for i, (name, _) in enumerate(self.packs)][offset:offset + limit]
 
     def torrent_info(self, torrent_id):
         name, files = self.packs[int(torrent_id)]
@@ -284,3 +284,23 @@ def test_the_film_and_not_its_extras():
                                     ("Blade Runner (1982) Trailer.mkv", 0.2), ("Blade Runner (1982) Interview.mkv", 1)])
     assert files(FILMS["Blade Runner"], Account(cuts)) == ["Blade Runner (1982) Final Cut.mkv",
     "Blade Runner (1982) Workprint.mkv"]
+
+
+@pytest.mark.parametrize("name,countries,ours", [
+    ("The.Office.UK.S01E01.DVDRip.XviD", ["US"], False), ("The.Office.US.S01E01.1080p.WEB-DL", ["US"], True),
+    ("The.Office.S01E01.1080p.WEB-DL", ["US"], True), ("The.Office.UK.S01E01.DVDRip.XviD", ["GB"], True),
+    ("The.Office.UK.S01E01.DVDRip.XviD", [], True)])   # an older saved title does not know its country
+def test_a_country_tells_two_shows_of_one_name_apart(name, countries, ours):
+    show = media.Title("tv", 1, "The Office", year=2005, countries=countries)
+    torrents = [{"id": "1", "filename": name, "status": "downloaded"}]
+    assert bool(rdcloud.matching_torrents(torrents, show, 1, None, (1, 1))) is ours
+
+
+def test_the_film_is_found_in_a_pack_of_several():
+    from resources.lib.debrid import resolver
+    from resources.lib.models import Candidate
+    from resources.lib.sources import discovery
+    files = [{"id": n, "path": f"Pack/{name}", "bytes": size} for n, (name, size) in enumerate([
+        ("The.Matrix.1999.1080p.mkv", 8), ("The.Matrix.Reloaded.2003.1080p.mkv", 9), ("The.Matrix.Resurrections.2021.mkv", 12)])]
+    wanted = discovery.for_title(media.Title("movie", 603, "The Matrix", year=1999, imdb_id="tt1"))
+    assert resolver.pick_file(files, Candidate("torrentio", "The Matrix Collection"), wanted) == 0

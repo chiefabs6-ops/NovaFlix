@@ -62,7 +62,8 @@ def from_torrentio(wanted, settings):
 def from_rdcloud(wanted, client):
     if client is None:
         return SKIPPED, []
-    torrents = client.torrents()
+    from resources.lib.debrid.resolver import account_torrents
+    torrents = list(account_torrents(client))
     out = []
     for t in rdcloud.matching_torrents(torrents, wanted.show, wanted.number, wanted.absolute, wanted.tvdb):
         info = client.torrent_info(t["id"])
