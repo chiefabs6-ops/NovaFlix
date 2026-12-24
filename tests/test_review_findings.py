@@ -315,3 +315,16 @@ def test_two_processes_make_a_new_history_file_at_once(tmp_path):
         [t.start() for t in threads]
         [t.join(10) for t in threads]
     assert problems == []
+
+
+def test_a_guess_from_the_account_is_listed_but_never_the_best_pick():
+    from resources.lib.models import Candidate
+    from resources.lib.sources import ranking
+    from resources.lib.views import sources
+    guess = Candidate("rdcloud", "Show.S01E01.1080p", file_name="Show.S01E01.1080p.mkv", match="best_guess", status="ready")
+    sure = Candidate("torrentio", "Show.S01E01.720p", info_hash=HASH, file_name="Show.S01E01.720p.mkv")
+    for listed, best in (([(guess, "ready")], None), ([(guess, "ready"), (sure, "ready")], sure)):
+        ranking.build([c for c, _ in listed], ranking.Filters(), False)
+        rows, extras = sources.best_and_groups(listed, ranking.BEST, sources.ALL_TIERS)
+        assert len(rows) == len(listed)
+        assert [c for (c, _), extra in zip(rows, extras) if extra.get("layout") == "best"] == ([best] if best else [])

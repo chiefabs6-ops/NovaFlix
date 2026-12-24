@@ -117,8 +117,10 @@ def _fits(c, cap_gb):
 
 
 def _can_be_best(c, status, cap_gb):
-    """Up next plays the best pick by itself: never a cinema recording, spam or a release of another year."""
-    return _ready(c, status) and _fits(c, cap_gb) and not (c.quality and c.quality.suspect)
+    """Up next plays the best pick by itself: never a cinema recording, spam or a release of another year, nor an
+    account file that is only a guess (its name could be another title's)."""
+    guess = c.origin == "rdcloud" and c.match == "best_guess"
+    return _ready(c, status) and _fits(c, cap_gb) and not guess and not (c.quality and c.quality.suspect)
 
 
 def best_and_groups(listed, sort, tier, cap_gb=0, checked=True):
