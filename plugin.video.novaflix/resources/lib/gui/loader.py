@@ -7,7 +7,7 @@ import threading
 
 import xbmc
 
-from resources.lib.kodi import log
+from resources.lib.kodi import log, ui
 
 POOL_SIZE = 4         # page and title loads: a few at once is plenty, and the stick has little to spare
 BACKGROUND_SIZE = 2   # availability checks: never ahead of what the owner asked for
@@ -121,16 +121,19 @@ class Ticker:
 
 
 class PlaybackWatch:
-    """ended() is True once, right after video playback stops."""
+    """ended() is True right after video playback stops, and once more when the service has saved what was watched:
+    Kodi closes the player first and tells the service a moment later."""
 
     def __init__(self):
-        self._was_playing = False
+        self.playing = False
+        self._saved = ui.last_saved()
 
     def ended(self):
-        playing = xbmc.getCondVisibility("Player.HasVideo")
-        ended = self._was_playing and not playing
-        self._was_playing = playing
-        return ended
+        was, self.playing = self.playing, bool(xbmc.getCondVisibility("Player.HasVideo"))
+        if self.playing:
+            return False
+        before, self._saved = self._saved, ui.last_saved()
+        return was or before != self._saved
 
 
 def report(error, where):

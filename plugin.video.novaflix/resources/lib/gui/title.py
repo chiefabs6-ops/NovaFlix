@@ -6,6 +6,7 @@ season's next announced episode, dimmed, not playable).
 Availability (sources/availability.py, the same check as Continue Watching): the Play episode is checked
 once per page and shown under the buttons; episodes with a saved result get a dot."""
 
+import contextlib
 import datetime
 import threading
 
@@ -29,13 +30,15 @@ class TitleWindow(xbmcgui.WindowXML):
 
     def onAction(self, action):
         from resources.lib.gui.app import _reported
-        with _reported("title page"):
-            self.page.on_action(action)
+        with self.page.busy() as alone, _reported("title page"):
+            if alone:
+                self.page.on_action(action)
 
     def onClick(self, control_id):
         from resources.lib.gui.app import _reported
-        with _reported("title page"):
-            self.page.on_click(control_id)
+        with self.page.busy() as alone, _reported("title page"):
+            if alone:
+                self.page.on_click(control_id)
 
 
 def season_choices(title):
@@ -104,6 +107,8 @@ class TitlePage:
         self.cards = []
         self.next = (1, 0)
         self.season_done = False    # all aired episodes of the season shown are watched
+        self.done_before = False    # ... and were already when the season was opened or the video began
+        self._busy = 0              # > 0 while a key press or click is handled (and any popup it opened)
         self.season_asked = None    # the season tab picked last: only its answer counts
         self.place = fill.Place()   # of the episode row
         self._refreshing = threading.RLock()  # the loader, the ticker and a key press can refresh at the same time
@@ -111,6 +116,15 @@ class TitlePage:
         self._started = False
         self.avail = {}        # (season, episode) -> Availability: saved results and this page's checks
         self.checking = set()  # (season, episode) whose check is running (never started twice)
+
+    @contextlib.contextmanager
+    def busy(self):
+        """True for the only press being handled; False for one that waited until a popup had opened on top."""
+        self._busy += 1
+        try:
+            yield self._busy == 1
+        finally:
+            self._busy -= 1
 
     @property
     def is_movie(self):
@@ -375,6 +389,7 @@ class TitlePage:
             self.avail.update(saved)
             self._fill_seasons()
             self.refresh(opening=True)
+            self.done_before = self.season_done
 
     def on_action(self, action):
         if action.getId() != ids.ACTION_SELECT:
@@ -407,12 +422,15 @@ class TitlePage:
             self.result = ("grid", f"search:{text}")
             self.window.close()
             return
-        if self.watch.ended():
-            done = self.season_done
+        playing, ended = self.watch.playing, self.watch.ended()
+        if self.watch.playing and not playing:
+            self.done_before = self.season_done
+        if ended:
             self.refresh()
             if self.data:
                 self._reload_availability()
-                if self.season_done and not done and self.data["season"]:  # the specials have no next season
+                if self.season_done and not self.done_before and self.data["season"]:  # the specials have no next season
+                    self.done_before = True
                     self._leave_season()
 
     def _leave_season(self):

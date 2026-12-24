@@ -168,16 +168,16 @@ def _saved_episode(tmdb_id, season, episode):
     return {"art": found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
 
 
-def _title_url(session, season, episode):
+def _title_url(session, season, episode, resume_s=None):
     from resources.lib.views import watch
     if session.media_type == "movie":
-        return watch.watch_url(session.media_type, session.tmdb_id)
-    return watch.watch_url(session.media_type, session.tmdb_id, season, episode)
+        season = episode = None
+    return watch.watch_url(session.media_type, session.tmdb_id, season, episode, resume_s)
 
 
 def retry_url(session):
-    """The source list again for what was playing (playback error)."""
-    return _title_url(session, session.season, session.episode)
+    """The source list again for what could not be played, to go on at the same place."""
+    return _title_url(session, session.season, session.episode, session.resume_s)
 
 
 class PlaybackMonitor(xbmc.Player):
@@ -232,7 +232,8 @@ class PlaybackMonitor(xbmc.Player):
     def onPlayBackEnded(self):
         self._opening = None
         session = self.session
-        following = next((run for *_, run in self._prompts if run), None) if session is not None else None
+        following = next((run for prompt, _, _, run in self._prompts if run and prompt.is_open),
+                         None) if session is not None else None
         if following and self._transition is None:
             following()  # the file ended before the countdown did: Up next goes on, as it would have at zero
         self._finish()
@@ -522,6 +523,7 @@ class PlaybackMonitor(xbmc.Player):
         if session is None:
             return None
         self._save(session, session.duration if session.done else None)
+        ui.say_saved()
         if player.folder_path().startswith(router.BASE_URL):
             ui.refresh()  # watched marks / resume points in the open list
         return session

@@ -487,6 +487,8 @@ class App:
     # -- input -----------------------------------------------------------------------
 
     def on_action(self, action):
+        if self._busy > 1:
+            return  # a press that waited until a page or popup had opened on top
         action_id, focus = action.getId(), fill.focus_id(self.window)
         if action_id != ids.ACTION_SELECT:
             self.home.place.moved()

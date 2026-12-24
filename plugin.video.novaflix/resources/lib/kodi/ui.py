@@ -333,6 +333,18 @@ def resolve_failed(handle):
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem(offscreen=True))
 
 
+_SAVED = "novaflix.saved"           # window property: when the service last saved what was watched
+
+
+def say_saved():
+    """The service has saved a video that is over: the open NovaFlix pages read it again."""
+    set_window_property(_SAVED, str(time.monotonic()))
+
+
+def last_saved():
+    return get_window_property(_SAVED)
+
+
 _BACK_HELD = "novaflix.back_held"   # window property: until when (time.monotonic, the same clock in every script)
 AFTER_POPUP_S = 0.6                 # Back closed a popup
 OPENING_S = 2.0                     # a stream was given to the player
