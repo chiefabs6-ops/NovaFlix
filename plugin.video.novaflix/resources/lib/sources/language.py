@@ -11,6 +11,7 @@ above) goes to the English tab; a multi-language release with both is listed in 
 """
 
 import re
+from functools import lru_cache
 
 from resources.lib.sources import matcher
 
@@ -69,6 +70,7 @@ NAME_LANGUAGES = {
     "ms": re.compile(r"(?i:\bmalay\b)"),
     "tl": re.compile(r"(?i:\b(?:tagalog|filipino)\b)"),
 }
+_ANY = re.compile("|".join(f"(?:{pattern.pattern})" for pattern in NAME_LANGUAGES.values()))  # most names state none
 # Polish subtitles ("Napisy PL", "PLSUB") say nothing about the audio. A "PL" before "napisy"
 # is kept: it often belongs to the audio ("Dubbing PL Napisy PL").
 _POLISH_SUBTITLES = re.compile(r"(?i:\bnapisy(?:[ ._-]?(?:pl|pol(?:skie)?))?\b|\bpolskie[ ._-]?napisy\b"
@@ -94,22 +96,27 @@ def _subtitle_languages(text):
 
 def _read_name(text, title=None):
     """(audio languages and MULTI, subtitle languages) a release or file name states."""
+    return _read(text or "", (title,) if isinstance(title, str) else tuple(title or ()))
+
+
+@lru_cache(maxsize=1024)   # every tab asks again, and the episodes of a pack share its name (slow on the stick)
+def _read(text, title):
     # The scene group tag ("-GER", "-HUN") and the title / episode name ("The.Italian.Job",
     # "The.Chinese.Restaurant") are never audio evidence.
     text = matcher.without_titles(matcher.without_group(text).replace("_", " "), title)
     subtitles = _subtitle_languages(text)
     text = matcher.SUBTITLE_INFO.sub(" ", _POLISH_SUBTITLES.sub(" ", text))
-    found = {code for code, pattern in NAME_LANGUAGES.items() if pattern.search(text)}
+    found = {code for code, pattern in NAME_LANGUAGES.items() if pattern.search(text)} if _ANY.search(text) else set()
     if _MULTI.search(text):
         found.add(MULTI)
-    return found, subtitles
+    return frozenset(found), frozenset(subtitles)
 
 
 def _evidence(candidate, title=None):
     """(languages stated in the names, flags that speak of audio)."""
     audio, subtitles = _read_name(candidate.release_name, title)
     more_audio, more_subtitles = _read_name(candidate.file_name, title)
-    audio |= more_audio
+    audio = audio | more_audio
     subtitles = (subtitles | more_subtitles) - audio
     if _VOICE_OVER.search(f"{candidate.release_name} {candidate.file_name or ''}"):
         subtitles = set()
