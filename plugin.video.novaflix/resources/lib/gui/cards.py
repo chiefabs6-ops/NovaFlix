@@ -68,6 +68,34 @@ def tile(label, action, icon=None):
     return Card(label=label, kind="tile", wide=f"icon:{icon}" if icon else None, action=action)
 
 
+def _em(char):
+    """About how wide a character of the skin's font is, in font sizes (on the generous side)."""
+    if char in " .,-'!:;()[]ijltfrI":
+        return 0.36
+    return 0.94 if char in "MWmw@%&" else 0.7 if char.isupper() else 0.59
+
+
+def tile_lines(name, width, count):
+    """A name over the `count` lines of a tile, `width` font sizes each, cut after a space or one of . _ - /
+    (Kodi does not wrap text inside lists). Short ones leave the first lines empty; the last line takes what is left."""
+    lines, rest = [], name.strip()
+    while len(lines) < count - 1:
+        used, cut = 0.0, 0
+        for n, char in enumerate(rest):
+            used += _em(char)
+            if used > width:
+                break
+            if char in " ._-/":
+                cut = n + 1
+        else:
+            break  # the rest fits
+        cut = cut or max(n, 1)
+        lines.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    lines.append(rest)
+    return ("",) * (count - len(lines)) + tuple(lines)
+
+
 def more_card(key, text):
     return Card(label=text(30237), kind="more", action=("grid", key))
 

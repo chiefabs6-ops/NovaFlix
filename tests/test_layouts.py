@@ -557,3 +557,77 @@ def test_rows_and_grids_stop_at_their_end(name):
             moves = [e.text for e in c.findall(end) if not e.get("condition")]  # conditions can all be false
             assert moves, f"{name}: {c.get('type')} {c.get('id')} wraps on {end}"
             assert c.get("id") not in moves, f"{name}: {c.get('id')} {end} points at itself (wraps)"
+
+
+# -- repairs of 2026-12-24 -----------------------------------------------------------------------------------
+
+def _by_id(name):
+    root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
+    return {c.get("id"): c for c in root.iter("control") if c.get("id")}
+
+
+def _moves(control, direction):
+    return [(e.get("condition") or "", e.text) for e in control.findall(direction)]
+
+
+@pytest.mark.parametrize("grid_id", ids.GRIDS)
+def test_grid_columns_are_the_ones_drawn(grid_id):
+    """The next page of a list loads two rows before its end, so the code must know how long a row is."""
+    panel = _by_id("novaflix-app.xml")[str(grid_id)]
+    layouts = panel.findall("itemlayout") + panel.findall("focusedlayout")
+    assert {int(panel.findtext("width")) // int(one.get("width")) for one in layouts} == {ids.GRID_COLUMNS[grid_id]}
+
+
+@pytest.mark.parametrize("name,control_id,above", [
+    ("novaflix-app.xml", ids.GRID, ("grid_chips", "grid_tabs")), ("novaflix-app.xml", ids.GRID_TILES, ("grid_genre_tab",)),
+    ("novaflix-sources.xml", ids.SOURCES_LIST, ("has_best", "has_quality", "has_lang"))])
+def test_up_on_the_first_row_never_goes_round_to_the_last(name, control_id, above):
+    """Kodi goes round when no move that way has a condition that holds: one must hold when nothing is above."""
+    conditions = [condition for condition, _ in _moves(_by_id(name)[str(control_id)], "onup")]
+    nothing = {f"String.IsEmpty(Window.Property({prop}))" for prop in above}
+    assert nothing in [set(condition.split(" + ")) for condition in conditions]
+
+
+def test_the_menu_reaches_the_chips_of_an_empty_list():
+    for control_id in (ids.SIDEBAR, ids.SIDEBAR_SETTINGS):
+        moves = _moves(_by_id("novaflix-app.xml")[str(control_id)], "onright")
+        chips = next(n for n, (condition, target) in enumerate(moves) if target == str(ids.GRID_CHIPS))
+        assert "!Integer.IsGreater(Container(400).NumItems,0)" in moves[chips][0] and "grid_chips" in moves[chips][0]
+        assert chips < next(n for n, (_, target) in enumerate(moves) if target == str(ids.GRID))  # the first one counts
+    offer = _by_id("novaflix-app.xml")[str(ids.GRID_EMPTY_ACTION)]
+    assert [target for _, target in _moves(offer, "onup")] == [str(ids.GRID_TABS)]  # an empty My List tab: to the others
+
+
+def test_source_status_words_fit():
+    """Bold font10: "Blocked by the service" is 261 px wide, "Ready in your TorBox" 250, "Needs downloading" 232."""
+    rows = _by_id("novaflix-sources.xml")[str(ids.SOURCES_LIST)]
+    for layout in (rows.find("itemlayout"), rows.find("focusedlayout")):
+        labels = [c for c in layout.iter("control") if c.get("type") == "label"]
+        status = [c for c in labels if "Property(note)" in c.findtext("label")]
+        assert len(status) == 4 and all(int(c.findtext("width")) >= 270 for c in status)
+        name = next(c for c in labels if c.findtext("label") == "$INFO[ListItem.Label]")
+        assert int(name.findtext("left")) + int(name.findtext("width")) < int(status[0].findtext("left")) - 18
+
+
+def test_a_message_of_four_lines_fits_its_box():
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-confirm.xml")).getroot()
+    message, note = (next(c for c in root.iter("control") if f"Property({key})" in (c.findtext("label") or ""))
+                     for key in ("message", "note"))
+    top, bottom = int(message.findtext("top")), int(message.findtext("top")) + int(message.findtext("height"))
+    assert bottom - top >= 4 * 41            # font30_title: 41 px a line
+    buttons = next(c for c in root.iter("control") if c.get("type") == "grouplist")
+    panel = next(c for c in root.iter("control") if c.findtext("texture") == "av-r22.png")
+    assert bottom <= int(note.findtext("top"))
+    assert int(note.findtext("top")) + int(note.findtext("height")) <= int(buttons.findtext("top"))
+    assert int(buttons.findtext("top")) + int(buttons.findtext("height")) < int(panel.findtext("top")) + int(panel.findtext("height"))
+
+
+def test_tiles_draw_the_lines_of_their_name():
+    from resources.lib.gui import items
+    panel = _by_id("novaflix-app.xml")[str(ids.GRID_TILES)]
+    genre, other = panel.findall("itemlayout")
+    for layout, kind, size in ((genre, "genre", 45), (other, "tile", 25)):
+        width, count = items.TILE_NAMES[kind]
+        lines = [c for c in layout.iter("control") if "Property(line" in (c.findtext("label") or "")]
+        assert [c.findtext("label") for c in lines] == [f"$INFO[ListItem.Property(line{n})]" for n in range(count)]
+        assert all(int(c.findtext("width")) == 356 for c in lines) and width * size <= 1.04 * 356  # _em() is generous

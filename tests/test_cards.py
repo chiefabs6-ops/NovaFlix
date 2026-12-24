@@ -1,5 +1,7 @@
 """Card models for the NovaFlix screens: pure functions, no Kodi windows."""
 
+import pytest
+
 from resources.lib.gui import cards
 from resources.lib.kodi import ui
 
@@ -208,3 +210,33 @@ def test_upcoming_card_has_focus_details():
     ep = media.Episode(tmdb_id=1, season=1, number=5, title="Fire", overview="Soon.", air_date="2026-11-10")
     card = cards.upcoming_episode_card(_show(backdrop="B"), ep, _text)
     assert (card.ep_heading, card.ep_title, card.plot, card.meta_line) == ("S1 · E5", "Fire", "Soon.", "Airs 2026-11-10")
+
+
+# -- names on tiles (2026-12-24) ------------------------------------------------------------------------------
+
+def test_a_long_file_name_goes_over_three_lines():
+    name = "The.Lord.of.the.Rings.The.Rings.of.Power.S02E0%d.2160p.AMZN.WEB-DL.DDP5.1.HDR.H.265-NTb.mkv"
+    first, second = (cards.tile_lines(name % n, 14.2, 3) for n in (1, 2))
+    assert "".join(first) == name % 1 and first[:2] != second[:2]  # the episode number is on a line that is never cut
+    assert first[0] == "The.Lord.of.the.Rings.The."
+
+
+def test_short_names_stay_on_the_last_line():
+    assert cards.tile_lines("Add magnet link...", 14.2, 3) == ("", "", "Add magnet link...")
+    assert cards.tile_lines("", 14.2, 3) == ("", "", "")
+    assert cards.tile_lines("x" * 60, 14.2, 2)[0] == "x" * 24  # nowhere to cut
+
+
+@pytest.mark.parametrize("genre,lines", [
+    ("Action & Adventure", ("Action &", "Adventure")), ("Sci-Fi & Fantasy", ("Sci-Fi &", "Fantasy")),
+    ("Science Fiction", ("", "Science Fiction")), ("Documentary", ("", "Documentary"))])
+def test_long_genres_go_over_two_lines(genre, lines):
+    from resources.lib.gui import items
+    item = items.to_listitem(cards.Card(label=genre, kind="genre", action=("grid", "genre:tv:1")))
+    assert (item.properties["line0"], item.properties["line1"]) == lines
+
+
+def test_my_torbox_folders_use_the_wide_tiles():
+    from resources.lib.gui import app
+    assert app.tiles_page("torbox") and app.tiles_page("torbox:12") and app.tiles_page("genres:tv")
+    assert not app.tiles_page("genre:tv:18")

@@ -28,6 +28,9 @@ VIEW_TARGETS = [  # (condition, control) the sidebar and Settings hand focus to 
     ("String.IsEqual(Window.Property(view),home) + !String.IsEmpty(Window.Property(offline))", 340),
     ("String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_empty_action))", 410),
     ("String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_panel))", 401),
+    # no title matches the filters: the chips (an empty grid cannot take focus)
+    ("String.IsEqual(Window.Property(view),grid) + !String.IsEmpty(Window.Property(grid_chips)) + "
+     "!Integer.IsGreater(Container(400).NumItems,0)", 420),
     ("String.IsEqual(Window.Property(view),grid)", 400),
     ("String.IsEqual(Window.Property(view),related)", 800),
     ("String.IsEqual(Window.Property(view),search)", 450),
@@ -309,23 +312,18 @@ def wide_card(width, height, focused, episode=False, cid=None):
 
 
 def poster_card(width, height, focused, cid=None):
-    """A poster; tiles (search, filter, genres before pictures) and View All are drawn on a surface."""
+    """A poster; View All is drawn on a surface."""
     mask = "av-mask-poster10.png"
-    tile = "[String.IsEqual(ListItem.Property(kind),tile) | String.IsEqual(ListItem.Property(kind),more)]"
+    more = "String.IsEqual(ListItem.Property(kind),more)"
     body = [
         img(0, 0, width, height, "av-r10.png", S2, border=10),
         lbl(16, 16, width - 32, height - 32, "font12", INK2, "$INFO[ListItem.Label]", aligny="center", align="center",
-            visible=f"!{tile} + String.IsEmpty(ListItem.Art(poster))", extra="<wrapmultiline>true</wrapmultiline>"),
-        img(0, 0, width, height, "$INFO[ListItem.Art(poster)]", visible=f"!{tile}",
+            visible=f"!{more} + String.IsEmpty(ListItem.Art(poster))", extra="<wrapmultiline>true</wrapmultiline>"),
+        img(0, 0, width, height, "$INFO[ListItem.Art(poster)]", visible=f"!{more}",
             extra="<aspectratio>scale</aspectratio>").replace("<texture>", f'<texture diffuse="{mask}" background="true">'),
-        img(width // 2 - 32, height // 2 - 70, 64, 64, "$INFO[ListItem.Property(icon)]", INK2,
-            visible="String.IsEqual(ListItem.Property(kind),tile)"),
-        img(width // 2 - 32, height // 2 - 70, 64, 64, "av-icon-chevron_right.png", CYAN,
-            visible="String.IsEqual(ListItem.Property(kind),more)"),
+        img(width // 2 - 32, height // 2 - 70, 64, 64, "av-icon-chevron_right.png", CYAN, visible=more),
         lbl(14, height // 2 + 6, width - 28, 70, "font12", INK, "$INFO[ListItem.Label]", align="center", aligny="top",
-            visible=tile, extra="<wrapmultiline>true</wrapmultiline>"),
-        lbl(14, height // 2 + 76, width - 28, 60, "font10", INK3, "$INFO[ListItem.Label2]", align="center", aligny="top",
-            visible="String.IsEqual(ListItem.Property(kind),tile)", extra="<wrapmultiline>true</wrapmultiline>"),
+            visible=more, extra="<wrapmultiline>true</wrapmultiline>"),
         img(12, 12, 130, 32, "av-pill32.png", "D9000000", border=16, visible="!String.IsEmpty(ListItem.Property(dub))"),
         lbl(12, 12, 130, 32, "font10", INK, "$INFO[ListItem.Property(dub)]", align="center",
             visible="!String.IsEmpty(ListItem.Property(dub))"),
@@ -584,6 +582,7 @@ def peek(container, top=150, text_extra=""):
 
 CHIPS_ON = "!String.IsEmpty(Window.Property(grid_chips))"
 TABS_ON = "!String.IsEmpty(Window.Property(grid_tabs))"
+OFFER_ON = "!String.IsEmpty(Window.Property(grid_empty_action))"
 
 
 def _grid_tab(focused):
@@ -603,7 +602,7 @@ def _grid_tab(focused):
 def grid_tabs():
     return lines(
         f'<control type="list" id="413"><left>444</left><top>38</top><width>900</width><height>80</height>',
-        '<orientation>horizontal</orientation><ondown>400</ondown><onleft>100</onleft>',
+        f'<orientation>horizontal</orientation>{_nav(down=[(neg(OFFER_ON), 400), (OFFER_ON, 410)], left=100)}',
         '<itemlayout width="202" height="80">', _grid_tab(False), "</itemlayout>",
         '<focusedlayout width="202" height="80">', _grid_tab(True), "</focusedlayout>",
         f"<visible>{TABS_ON}</visible></control>")
@@ -633,6 +632,13 @@ def explore_chips():
         f"<visible>{CHIPS_ON}</visible></control>")
 
 
+def name_lines(count, left, bottom, width, step, height, font, focused):
+    """A tile's name over `count` lines that end `bottom` px down (gui/cards.py tile_lines); the last one scrolls."""
+    return [lbl(left, bottom - height - step * (count - 1 - n), width, height, font, INK,
+                f"$INFO[ListItem.Property(line{n})]",
+                extra="<scroll>true</scroll>" if focused and n == count - 1 else "") for n in range(count)]
+
+
 def genre_card(width, height, focused, cid=None):
     """A genre: a picture from its own list under a left-to-right shade, the name large at the bottom left."""
     mask = "av-mask-wide10.png"
@@ -642,11 +648,24 @@ def genre_card(width, height, focused, cid=None):
             extra="<aspectratio>scale</aspectratio><fadetime>300</fadetime>").replace(
             "<texture>", f'<texture diffuse="{mask}" background="true">'),
         img(0, 0, width, height, "av-shade-hero.png").replace("<texture>", f'<texture diffuse="{mask}">'),
-        lbl(22, height - 74, width - 44, 60, "font45_title", INK, "$INFO[ListItem.Label]"),
+        *name_lines(2, 22, height - 14, width - 44, 50, 60, "font45_title", focused),
     ]
+    return _tile(width, height, body, focused, cid)
+
+
+def file_card(width, height, focused, cid=None):
+    """A My TorBox tile: its icon over the name, with room to tell the episodes of a folder apart."""
+    return _tile(width, height, [
+        img(0, 0, width, height, "av-r10.png", S2, border=10),
+        img(22, 14, 32, 32, "$INFO[ListItem.Property(icon)]", INK2),
+        *name_lines(3, 22, height - 10, width - 44, 32, 32, "font12", focused),
+    ], focused, cid)
+
+
+def _tile(width, height, body, focused, cid):
     if focused:
-        body.insert(0, img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
-                           visible=f"Control.HasFocus({cid})"))
+        body = [img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
+                    visible=f"Control.HasFocus({cid})")] + body
         return group(PAD, 16, width, height, "\n".join(body), extra=zoom_when(f"Control.HasFocus({cid})", 104, "auto"))
     return group(PAD, 16, width, height, "\n".join(body))
 
@@ -784,24 +803,23 @@ def grid():
     panel = lines(
         f'<control type="panel" id="400"><left>{X - PAD}</left><top>440</top><width>{1920 - X + PAD}</width><height>612</height>',
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
-        f'<onleft>100</onleft><onup condition="{CHIPS_ON}">420</onup><onup condition="{TABS_ON}">413</onup>',
+        # with nothing above it, Up on the first row stays there (Kodi would go round to the last card)
+        "<onleft>100</onleft>" + _nav(up=[(CHIPS_ON, 420), (TABS_ON, 413), (f"{neg(CHIPS_ON)} + {neg(TABS_ON)}", "noop")]),
         f'<itemlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, False, cid=400), "</itemlayout>",
         f'<focusedlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, True, cid=400), "</focusedlayout>",
         f"{_visible(neg(tiles_on))}</control>")
-    # tile pages (Search, Genres, My TorBox): the full height under the heading, 150 to 1050
+    # tile pages (Genres, My TorBox): the full height under the heading, 150 to 1050; four tiles across, five rows
     gw, gh = 400, 152
     tiles = lines(
         f'<control type="panel" id="401"><left>{X - PAD}</left><top>150</top><width>{1920 - X + PAD}</width><height>900</height>',
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
-        f'<onleft>100</onleft><onup condition="{GENRES_SHOWN}">411</onup>',
-        # Genres: four picture tiles across, five rows of 180 px
+        "<onleft>100</onleft>" + _nav(up=[(GENRES_SHOWN, 411), (neg(GENRES_SHOWN), "noop")]),
         f'<itemlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', genre_card(gw, gh, False, cid=401),
         "</itemlayout>",
         f'<focusedlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', genre_card(gw, gh, True, cid=401),
         "</focusedlayout>",
-        # My TorBox and other tiles: posters, three rows of 300 px
-        f'<itemlayout width="{cw + 22}" height="300">', poster_card(cw, ch, False, cid=401), "</itemlayout>",
-        f'<focusedlayout width="{cw + 22}" height="300">', poster_card(cw, ch, True, cid=401), "</focusedlayout>",
+        f'<itemlayout width="{gw + 22}" height="180">', file_card(gw, gh, False, cid=401), "</itemlayout>",
+        f'<focusedlayout width="{gw + 22}" height="180">', file_card(gw, gh, True, cid=401), "</focusedlayout>",
         f"{_visible(tiles_on)}</control>")
     empty = group(0, 0, 1920, 1080, lines(
         img(902, 330, 116, 116, "av-dot.png", S2),
@@ -811,8 +829,7 @@ def grid():
         f'<font>font13</font><textcolor>{INK2}</textcolor><align>center</align>'
         '<label>$INFO[Window.Property(grid_empty_hint)]</label></control>',
         group(0, 0, 1920, 1080, pill_button(410, 790, 680, 340, "$INFO[Window.Property(grid_empty_action)]", True,
-                                            _nav(left=100)),
-              visible="!String.IsEmpty(Window.Property(grid_empty_action))"),
+                                            _nav(left=100, up=[(TABS_ON, 413)])), visible=OFFER_ON),
     ), visible="!String.IsEmpty(Window.Property(grid_empty))")
     skeleton = lines(*[img(X + i * 202, 534, cw, ch, "av-r10.png", S2, border=10, extra=PULSE) for i in range(8)])
     return lines(
@@ -1028,6 +1045,7 @@ STATUS_COLOURS = (("ready", OK), ("download", WARN), ("blocked", BAD), ("uncheck
 
 
 ROW_W = 912
+STATUS_W = 280  # "Blocked by the service", "Ready in your TorBox"
 ACTION = "String.IsEqual(ListItem.Property(status),action)"
 HEADING = "String.IsEqual(ListItem.Property(kind),heading)"
 HAS_LANG = "!String.IsEmpty(Window.Property(has_lang))"
@@ -1080,14 +1098,16 @@ def _source_body(focused):
         lbl(24, 0, width - 48, height, "font12", INK2, "[B]$INFO[ListItem.Label][/B]", visible=f"{ACTION} + {neg(me)}"),
         lbl(24, 0, width - 48, height, "font12", INK, "[B]$INFO[ListItem.Label][/B]", visible=f"{ACTION} + {me}"),
         group(0, 0, width, height, lines(
-            lbl(24, 8, width - 250, 40, "font12", INK, "$INFO[ListItem.Label]",
+            lbl(24, 8, width - STATUS_W - 80, 40, "font12", INK, "$INFO[ListItem.Label]",
                 extra="<scroll>true</scroll>" if focused else ""),
-            lbl(24, 46, width - 250, 30, "font10", INK3, "$INFO[ListItem.Property(details)]")), visible="!" + ACTION),
+            lbl(24, 46, width - STATUS_W - 80, 30, "font10", INK3, "$INFO[ListItem.Property(details)]")),
+            visible="!" + ACTION),
     ]
     for state, colour in STATUS_COLOURS:
         here = f"!{ACTION} + String.IsEqual(ListItem.Property(status),{state})"
-        card += [img(width - 200, 37, 10, 10, "av-dot.png", colour, visible=here),
-                 lbl(width - 182, 0, 170, height, "font10", colour, "[B]$INFO[ListItem.Property(note)][/B]", visible=here)]
+        card += [img(width - STATUS_W - 30, 37, 10, 10, "av-dot.png", colour, visible=here),
+                 lbl(width - STATUS_W - 12, 0, STATUS_W, height, "font10", colour, "[B]$INFO[ListItem.Property(note)][/B]",
+                     visible=here)]
     return lines(
         group(0, 0, width, height, "\n".join(card), visible="!" + HEADING),
         lbl(0, 30, width, 54, "font12", INK3, "[B]$INFO[ListItem.Label][/B]", aligny="bottom", visible=HEADING))
@@ -1132,8 +1152,11 @@ def _best_row(focused):
 def sources():
     """Board 3: tabs, the best pick and the rows stacked from the top of the right side (a grouplist closes the
     gaps of the parts a list does not have)."""
+    # with nothing above the list it still points at the best pick, hidden then: without a move Kodi would go round to
+    # the last row
     up_from_list = [(HAS_BEST, 601), (f"{neg(HAS_BEST)} + {HAS_QUALITY}", 603),
-                    (f"{neg(HAS_BEST)} + {neg(HAS_QUALITY)} + {HAS_LANG}", 602)]
+                    (f"{neg(HAS_BEST)} + {neg(HAS_QUALITY)} + {HAS_LANG}", 602),
+                    (f"{neg(HAS_BEST)} + {neg(HAS_QUALITY)} + {neg(HAS_LANG)}", 601)]
     up_from_best = [(HAS_QUALITY, 603), (f"{neg(HAS_QUALITY)} + {HAS_LANG}", 602)]
     down_from_lang = [(HAS_QUALITY, 603), (f"{neg(HAS_QUALITY)} + {HAS_BEST}", 601),
                       (f"{neg(HAS_QUALITY)} + {neg(HAS_BEST)}", 600)]
@@ -1190,13 +1213,13 @@ def _dialog_panel(top, height):
 def confirm():
     single = "!String.IsEmpty(Window.Property(single))"
     return lines(
-        _dialog_panel(330, 420),
+        _dialog_panel(330, 440),
         lbl(582, 372, 760, 36, "font12", CYAN_HI, "[B]$INFO[Window.Property(heading)][/B]"),
-        f'<control type="textbox"><left>582</left><top>418</top><width>760</width><height>150</height>'
+        f'<control type="textbox"><left>582</left><top>418</top><width>760</width><height>168</height>'
         f'<font>font30_title</font><textcolor>{INK}</textcolor><label>$INFO[Window.Property(message)]</label></control>',
-        f'<control type="textbox"><left>582</left><top>572</top><width>760</width><height>60</height>'
+        f'<control type="textbox"><left>582</left><top>592</top><width>760</width><height>60</height>'
         f'<font>font12</font><textcolor>{INK3}</textcolor><label>$INFO[Window.Property(note)]</label></control>',
-        '<control type="grouplist"><left>576</left><top>644</top><width>800</width><height>78</height>'
+        '<control type="grouplist"><left>576</left><top>664</top><width>800</width><height>78</height>'
         '<orientation>horizontal</orientation><itemgap>8</itemgap>',
         row_button(700, 420, "$INFO[Window.Property(yes)]", True, auto=True).replace(
             "</label>", "</label><onleft>701</onleft><onright>701</onright>", 1),
