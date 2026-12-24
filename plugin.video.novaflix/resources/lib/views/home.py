@@ -1,6 +1,11 @@
 """Plugin root and the Video add-ons tile: both open the NovaFlix window."""
 
+import time
+
 from resources.lib.kodi import log, ui
+
+_OPENING = "novaflix.opening"   # window property: since when NovaFlix is opening
+OPENS_S = 10                    # a second press within this is the same wish (a slow start on the stick)
 
 
 def root(request):
@@ -16,12 +21,21 @@ def launch(request):
 
 
 def _open_app(title_key=None):
-    from resources.lib.gui import app
+    since = ui.get_window_property(_OPENING)
+    if since and 0 <= time.monotonic() - float(since) < OPENS_S:
+        log.info("NovaFlix is opening already")
+        return
+    mine = str(time.monotonic())
+    ui.set_window_property(_OPENING, mine)
     try:
+        from resources.lib.gui import app
         app.run(title_key)
     except Exception:
         log.exception("NovaFlix window failed")
         ui.notify("NovaFlix", ui.string(30021), error=True)
+    finally:
+        if ui.get_window_property(_OPENING) == mine:
+            ui.clear_window_property(_OPENING)
 
 
 def open_settings(request):

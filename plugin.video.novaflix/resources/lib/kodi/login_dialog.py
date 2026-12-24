@@ -4,6 +4,7 @@ Scanning the QR on a phone opens the address. If the QR module is missing the
 dialog still shows the address.
 """
 
+import hashlib
 import os
 
 import xbmc
@@ -35,12 +36,15 @@ class _LoginWindow(xbmcgui.WindowXMLDialog):
 class KodiLoginPresenter:
     def __init__(self):
         self._window = None
-        self._qr_path = os.path.join(paths.profile_dir(), "rd_login_qr.png")
+        self._qr_path = ""
         self._monitor = xbmc.Monitor()
 
     def _make_qr(self, url):
         try:
             import pyqrcode
+            # A name of its own per address: Kodi keeps shown pictures by their path and could show the last code.
+            name = hashlib.sha256((url or "").encode("utf-8")).hexdigest()[:12]
+            self._qr_path = os.path.join(paths.profile_dir(), f"qr_{name}.png")
             pyqrcode.create(url).png(self._qr_path, scale=12, quiet_zone=2)
             return self._qr_path
         except Exception as exc:
@@ -81,5 +85,5 @@ class KodiLoginPresenter:
         if self._window:
             self._window.close()
             self._window = None
-        if os.path.exists(self._qr_path):
+        if self._qr_path and os.path.exists(self._qr_path):
             os.remove(self._qr_path)

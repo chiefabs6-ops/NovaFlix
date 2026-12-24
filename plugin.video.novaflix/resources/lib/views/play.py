@@ -167,5 +167,7 @@ def play_account_file(request, rd, torrent_id, file_id):
     except BadSource as exc:
         ui.ok(service.label(), ui.string(30191) % str(exc))
         return
+    # No title is known: the service only stops it when the owner backs out of the video (as for films and episodes).
+    ui.set_window_property(HANDOFF_PROPERTY, json.dumps({"type": "file", "id": 0, "at": int(time.time())}))
     ui.play(url, {"Title": filename, "MediaType": "video"}, {}, router.build_url(request.path, **request.params),
             kodi_resumes=request.resume)
