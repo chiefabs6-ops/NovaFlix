@@ -1185,3 +1185,7 @@ msgstr ""
 msgctxt "#30577"
 msgid "%s could not start this source (HTTP %d). Try it again, or choose another one."
 msgstr ""
+
+msgctxt "#30578"
+msgid "The cache is in use and could not be cleared. Try again."
+msgstr ""

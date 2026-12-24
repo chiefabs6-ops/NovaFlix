@@ -70,7 +70,9 @@ def play_title(title):
     library = Library()
     full = library.title(title.media_type, title.tmdb_id)
     if row:
-        next_ref = library.next_episode(full, row["season"], row["episode"])
+        states = history.states(title.media_type, title.tmdb_id)
+        next_ref = library.next_episode(full, row["season"], row["episode"],
+                                        watched={ref for ref, state in states.items() if state[2]})
         if next_ref:
             watch(title.media_type, title.tmdb_id, *next_ref)
             return

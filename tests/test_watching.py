@@ -140,3 +140,23 @@ def test_marking_a_whole_show_makes_the_last_episode_the_newest():
     assert h.last_watched("tv", 1) == (3, 13)
     row = h.continue_watching()[0]
     assert (row["season"], row["episode"]) == (3, 13)
+
+
+def test_opened_again_for_a_moment_the_resume_point_stays(tmp_path):
+    h = WatchHistory(str(tmp_path))
+    h.save_position("movie", 9, 0, 0, 3000, 6000)
+    h.save_position("movie", 9, 0, 0, 20, 6000)       # From start, then Back
+    assert h.states("movie", 9)[(0, 0)] == (3000, 6000, False)
+    h.save_position("movie", 9, 0, 0, 90, 6000)       # really started over
+    assert h.states("movie", 9)[(0, 0)] == (90, 6000, False)
+
+
+def test_a_very_long_watched_show_is_read_at_once(tmp_path):
+    import time
+    from resources.lib import media
+    h = WatchHistory(str(tmp_path))
+    h.remember_title(media.Title("tv", 1, "Long"))
+    h.mark_many("tv", 1, [(s, e) for s in range(1, 41) for e in range(1, 101)])
+    started = time.perf_counter()
+    row = h.continue_watching()[0]
+    assert (row["season"], row["episode"], row["watched"]) == (40, 100, True) and time.perf_counter() - started < 0.5
