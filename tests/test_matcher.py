@@ -343,3 +343,46 @@ def test_resolution_and_codec(name, resolution, codec):
 def test_titles_are_found_as_names_write_them(title, name):
     assert matcher.without_titles(name, title).strip(" .") == "S01E05"
     assert matcher.without_titles("Outlaw & Orderly S01E05", title) == "Outlaw & Orderly S01E05"
+
+
+# -- season and episode numbers in other languages (Polish first: the owner's files) ----------------------
+
+@pytest.mark.parametrize("name,season,episode", [
+    ("Klan odc. 2021.avi", None, 2021), ("Ranczo odc. 05.avi", None, 5), ("Ranczo - odc 05 - Tytuł.avi", None, 5), ("Ranczo Odcinek 5.avi", None, 5),
+    ("Ranczo.Sezon.1.Odcinek.5.PL.DVDRip.avi", 1, 5), ("Ranczo_Sezon_1_Odc_05.avi", 1, 5),
+    ("Ranczo S01 odc 05.avi", 1, 5),
+    ("Ranczo (S01 odc.05).avi", 1, 5), ("Ranczo [odc. 05].avi", None, 5), ("Ranczo s.1 odc.5.avi", 1, 5),
+    ("Ranczo odcinek 5 sezon 1.avi", 1, 5), ("Ranczo 1 sezon 5 odcinek.avi", 1, 5), ("Ranczo Seria 1 - 05.avi", 1, 5),
+    ("Ranczo Sezon 1/Ranczo odc. 05.avi", 1, 5), ("Ranczo/Seria 1/Odcinek 05.avi", 1, 5),
+    ("24 sezon 3 odcinek 5.avi", 3, 5),
+    ("Ranczo Sezon 1/05. Ranczo.avi", 1, 5), ("Sezon 2/14 - Tytuł.avi", 2, 14), ("Sezon 2/214 - Tytuł.avi", 2, 14),
+    ("Sezon 1/05.avi", 1, 5), ("Season 4/97 Seconds.mkv", 4, None), ("Season 1/24 - Pilot.mkv", 1, None),
+    ("Dark Staffel 2 Folge 5.mkv", 2, 5), ("Elite Temporada 3 Capítulo 5.mkv", 3, 5),
+    ("Elite [HDTV][Cap.305].avi", 3, 5),
+    ("Elite 2ª Temporada Capitulo 05.mkv", 2, 5), ("Lupin Saison 2 Épisode 5.mkv", 2, 5),
+    ("Suburra Stagione 2 Puntata 5.mkv", 2, 5),
+    ("Suburra Stagione 2 Episodio 5.mkv", 2, 5), ("Most 1. série 5. díl.avi", 1, 5),
+    ("Most 1. série/Most díl 05.avi", 1, 5),
+    ("Бригада 1 сезон 5 серия.avi", 1, 5), ("Сезон 1/Бригада Серия 05.avi", 1, 5),
+    ("Show S02E03 - Episode 13.mkv", 2, 3), ("Ranczo S02E03 Odcinek 13.avi", 2, 3)])  # there it is the title
+def test_written_out_numbers(name, season, episode):
+    rel = parse(name, ["24"])
+    assert (rel.season, rel.episode, rel.episode_range) == (season, episode, None)
+
+
+@pytest.mark.parametrize("name,season,episodes", [
+    ("Ranczo Sezon 1 odc 1-13", 1, (1, 13)), ("Ranczo Odc 5-6.avi", None, (5, 6)),
+    ("Ranczo odcinki 1 - 13", None, (1, 13)),
+    ("Show Season 5 (Episodes 9-16) 1080p", 5, (9, 16)), ("Elite [Cap.305_306].avi", 3, (5, 6)),
+    ("Во все тяжкие / Breaking Bad / Сезон: 2 / Серии: 1-13 из 13", 2, (1, 13)), ("Show S05 (E09-E16)", 5, (9, 16)),
+    ("Show 5x13_14.mkv", 5, (13, 14)), ("Show 5x13+14.avi", 5, (13, 14)), ("Show.S05E13_14_720p.mkv", 5, (13, 14)),
+    ("Show S05E13&14.mkv", 5, (13, 14)), ("Show S05E13 and E14.mkv", 5, (13, 14)), ("Show.S05E1314.mkv", 5, (13, 14)),
+    ("Ranczo sezony 1-10", None, None), ("Ranczo Seria 1-10", None, None), ("Ranczo cały sezon 1", 1, None),
+    ("Ranczo Sezon 1 (13 odc.)", 1, None), ("Ranczo 10 sezonów", None, None), ("Show_S01E05_10bit.mkv", 1, None)])
+def test_written_out_ranges(name, season, episodes):
+    rel = parse(name)
+    assert (rel.season, rel.episode_range) == (season, episodes)
+
+
+def test_a_polish_trailer_is_an_extra():
+    assert parse("Ranczo S01E05 zwiastun.avi").is_extra and not parse("Ranczo S01E05 Zwiastun burzy.avi").is_extra

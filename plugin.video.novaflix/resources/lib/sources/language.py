@@ -24,7 +24,7 @@ MAX_AUDIO_FLAGS = 3       # longer Torrentio flag lines are subtitle tracks (see
 # Short codes ("EN", "PL", "ITA") only in capitals: lower-case they are ordinary words.
 NAME_LANGUAGES = {
     "en": re.compile(r"(?i:\beng(?:lish)?\b)|\bEN\b"),
-    "pl": re.compile(r"(?i:\b(?:pol(?:ish|ski|ska)?|lektor|dubbing[ ._-]?pl|pl[ ._-]?dub(?:bing|bed)?)\b)|\bPL\b"),
+    "pl": re.compile(r"(?i:\b(?:pol(?:ish|ski|ska|skim)?|lektor(?:em)?|dubbing[ ._-]?pl|pl[ ._-]?dub(?:bing|bed)?)\b)|\bPL\b"),
     "ru": re.compile(r"(?i:\brus(?:sian)?\b)"),
     "uk": re.compile(r"(?i:\b(?:ukr|ukrainian)\b)"),
     "it": re.compile(r"(?i:\bital(?:ian|iano)\b)|\b[Ii]TA\b"),
@@ -73,7 +73,7 @@ NAME_LANGUAGES = {
 _ANY = re.compile("|".join(f"(?:{pattern.pattern})" for pattern in NAME_LANGUAGES.values()))  # most names state none
 # Polish subtitles ("Napisy PL", "PLSUB") say nothing about the audio. A "PL" before "napisy"
 # is kept: it often belongs to the audio ("Dubbing PL Napisy PL").
-_POLISH_SUBTITLES = re.compile(r"(?i:\bnapisy(?:[ ._-]?(?:pl|pol(?:skie)?))?\b|\bpolskie[ ._-]?napisy\b"
+_POLISH_SUBTITLES = re.compile(r"(?i:\bnapis(?:y|ami)(?:[ ._-]?(?:pl|pol(?:skie)?))?\b|\bpolski(?:e|mi)[ ._-]?napis(?:y|ami)\b"
                                r"|\bpl[ ._-]?sub(?:s|bed)?\b)")
 # "NORDiC": the original audio with subtitles of all these countries.
 _NORDIC = re.compile(r"\b(?:nordic|scandinavian)\b", re.I)

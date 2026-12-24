@@ -18,7 +18,8 @@ from typing import Optional, Tuple
 # (views/watch.py), so lists judged by an older matcher are searched again. 2: first numbered version.
 # 3: account files must be of the title itself; "Special Edition"; numbers in episode titles; season folders;
 #    every way to write several episodes; more languages.
-VERSION = 3
+# 4: "Sezon 1 odc. 05" and other languages' words; two titles in one name; packs of collections with "the".
+VERSION = 4
 
 VIDEO_EXTENSIONS = (".mkv", ".mp4", ".avi", ".m4v", ".webm", ".ts", ".mov", ".wmv")
 
@@ -68,7 +69,7 @@ TAG = (r"(?:\d{3,4}[pi]|\d{3,4}x\d{3,4}|[48]k|uhd|fhd|hd|sd|web(?:dl|rip|cap)?|b
        r"[xh]26[456]|hevc|avc|av1|vp9|xvid|divx|(?:8|10|12)bits?|hdr(?:10)?(?:plus)?|dv|dovi|sdr|hlg|atmos|truehd|"
        r"dts\w*|e?ac3|ddp?\d*|aac\d*|flac|opus|mp3|multi|dual|dub(?:bed)?|sub(?:s|bed)?|[em]subs?|multisubs?|"
        r"amzn|nf|dsnp|hmax|atvp|hulu|pcok|pmtp|repack\d?|proper|rerip|internal|hybrid)")
-_BONUS = (r"Preview|Trailer|Teaser|Recap|Extras?|Bonus|Featurettes?|Deleted[ ._-]Scenes?|"
+_BONUS = (r"Preview|Trailer|Zwiastun|Teaser|Recap|Extras?|Bonus|Featurettes?|Deleted[ ._-]Scenes?|"
           r"Behind[ ._-]the[ ._-]Scenes|Gag[ ._-]Reel")
 _EXTRA = re.compile(rf"\b(NC ?OP\d*|NC ?ED\d*|OP\d*|ED\d*|PV\d*|CM\d*|{_BONUS}|Menu|Making[ ._-]of|"
                     r"Specials?[ ._-]{0,3}\d{1,3}|SP ?\d{1,2}|OVA|OAD|ONA|Creditless|Prologue)\b", re.I)
@@ -80,29 +81,45 @@ _EDITION_WORD = (r"(?:special|extended|limited|collector'?s?|ultimate|anniversar
                  r"director'?s|final|unrated|uncut|remastered|restored|\d{1,3}(?:st|nd|rd|th)|(?:\d|two)[ ._-]dis[ck])")
 _EDITION = re.compile(rf"\b{_EDITION_WORD}(?:[ ._-]+{_EDITION_WORD})*[ ._-]+(?:edition|ed|version|cut)\b", re.I)
 # "Aliens (1986) + Extras": the film with its extras.
-_WITH_EXTRAS = re.compile(r"(?:[+&]|\b(?:and|with|plus|incl(?:uding|udes)?))[ ._]*(?:extras?|featurettes?|trailers?|"
-                          r"bonus(?:[ ._](?:features?|content|disc|material))?)\b", re.I)
+_WITH_EXTRAS = re.compile(r"(?:[+&]|\b(?:and|with|plus|commentary|incl(?:uding|udes)?))[ ._]*"
+                          r"(?:extras?|featurettes?|trailers?|bonus(?:[ ._](?:features?|content|disc|material))?)\b", re.I)
 # A scene group that looks like one of the short words ("x264-ED").
 _SHORT_GROUP = re.compile(r"(?<=[^\s-])-(?:OP|ED|PV|CM|OVA|OAD|ONA)\s*$", re.I)
 # Sample clips inside scene releases (the folder or the word in the file name), and folders of bonus material.
 _SAMPLE = re.compile(r"\bsample\b|(?:^|[\\/])(?:samples|extras?|featurettes?|trailers?|bonus|interviews?|"
                      r"deleted[ ._-]scenes|behind[ ._-]the[ ._-]scenes)[\\/]", re.I)
 
-_NUMBERED = re.compile(r"\bS(\d{1,2})[ .]?EP?[ .]?(\d{1,4})(?:v(\d))?(?=E\d|\b)", re.I)  # "S01E02", "S01.E02", "s01ep02"
-_IN_BRACKETS = re.compile(r"[\[(]\s*((?:S\d{1,2}[ .]?E|\d{1,2}x)\d{2}[^\])]*)[\])]", re.I)          # "Show [1x02] Title"
+# Season and episode numbers written out, in the languages release names use: plain_numbers makes them "S2" and "E5".
+_SEASON_WORD = r"(?:sezon|seria|serie|saison|staffel|stagione|temporada|сезон)"
+_EPISODES = r"(?:episodes|odcinki|odc|folgen|episodios|capitulos|puntate|серии)"
+_WRITTEN = re.compile(
+    r"\b(?P<seasons>(?:seasons|sezony|saisons|staffeln|stagioni|temporadas|сезоны)[ .:]{0,3}(?P<first>\d{1,2})"
+    r"(?: ?[-~+&,] ?| (?:to|do|and|i|bis) )(?P<last>\d{1,2})\b)"                          # "Sezony 1-10"
+    rf"|\b(?:season|series|s(?=\. ?\d{{1,2}}[ .,]+odc)|{_SEASON_WORD})[ .:]{{0,3}}(?P<season>\d{{1,2}})\b"
+    rf"|(?<!\d\.)\b(?P<nth2>\d{{1,2}})\.? ?{_SEASON_WORD}[ .,]{{1,3}}(?P<number2>\d{{1,3}})\.? ?(?:odcinek|dil|серия)\b"
+    r"(?![ .:]{0,3}\d)"                                                                  # "1. serie 5. dil"
+    rf"|(?<!\d\.)\b(?P<nth>\d{{1,2}})(?:(?:st|nd|rd|th)[ .]season|a?[ .]{{1,2}}{_SEASON_WORD})\b(?![ .:]{{0,3}}\d)"
+    rf"|\b{_EPISODES}[ .:]{{0,3}}(?P<from>\d{{1,4}}) ?[-~] ?(?P<to>\d{{1,4}})\b"             # "Odcinki 1 - 13"
+    r"|\b(?:episod(?:e|io)s?|odc(?:inek|inki)?|folgen?|capitulos?|puntat[ae]|dil|сери[яи])[ .:]{0,3}"
+    r"(?P<episode>\d{1,4})(?=v\d|\b)"                                                       # "Odcinek 5", "odc. 05"
+    r"|\b(?P<number>\d{1,3})\.? ?(?:odcinek|dil|серия)\b(?![ .:]{0,3}\d)"                   # "5. odcinek", "5 серия"
+    r"|\bcap\.? ?(?P<cap>\d{1,2})(?P<of>\d\d)(?:[-_ ]+(?P=cap)(?P<until>\d\d))?\b", re.I)    # Spanish "Cap. 203": S02E03
+
+# "S01E02", "S01.E02", "s01ep02"; without a season "E05", "Ep. 5"
+_NUMBERED = re.compile(r"\bS(\d{1,2})[ .]?EP?[ .]?(\d{1,4})(?:v(\d))?(?=E\d|\b)", re.I)
+_EPISODE_ONLY = re.compile(r"\b()(?:E[Pp]?\.?\s?|ep?)(\d{1,4})(?:v(\d))?(?=[Ee]\d|\b)")
 _BY_X = re.compile(r"(?<!\w)(\d{1,2})x(?!26[456]\b)(\d{2,3})\b", re.I)                    # "1x02", not "5.1x264"
-# What may follow it in a file of several episodes: "E02", "-E02", " - E02", ".E02", "+E02", "-S01E02". A number
-# without its E counts only when it is joined ("-03"): "S04E03 - 97 Seconds" is episode 3 and its title.
-_AND_EPISODE = re.compile(r"[ .]{0,2}[-~+&,]?[ .]{0,2}(?:S(\d{1,2})[ .]?)?EP?[ .]?(\d{1,4})(?:v\d)?(?=E\d|\b)"
-                          r"|(?:-| ?~ ?)(\d{1,4})\b(?![.:-]\d\d\b)", re.I)
+_IN_BRACKETS = re.compile(r"[\[(]\s*((?:S\d{1,2}[ .]?E|\d{1,2}x)\d{2}[^\])]*|E\d{1,4}(?:-E?\d{1,4})?\s*)[\])]", re.I)
+_JOINED = re.compile(r"((?:E|\dx)\d{1,3})_(?=\d{1,3}(?![a-z\d]))", re.I)                   # "5x13_14"
+# What may follow it in a file of several episodes: "E02", "-E02", " - E02", ".E02", "and E02", "-S01E02". A number
+# without its E counts only when it is joined ("-03", "+03"): "S04E03 - 97 Seconds" is episode 3 and its title.
+_AND_EPISODE = re.compile(r"[ .]{0,2}(?:[-~+&,]|\band\b)?[ .]{0,2}(?:S(\d{1,2})[ .]?)?EP?[ .]?(\d{1,4})(?:v\d)?(?=E\d|\b)"
+                          r"|(?:[-+&]| ?~ ?)(\d{1,4})\b(?![.:-]\d\d\b)", re.I)
 MAX_IN_ONE_FILE = 4  # "S04E03-97 Seconds.mkv": no video holds more episodes than this
-_SEASON = re.compile(r"\bS(\d{1,2})\b"
-                     r"|\b(?:Season|Series|Saison|Staffel|Stagione|Temporada|Sezon|Сезон)[ .:]{0,2}(\d{1,2})\b"
-                     r"|\b(\d{1,2})(?:(?:st|nd|rd|th)[ .]Season|[ .](?:Temporada|Stagione|Sezon))\b(?![ .:]{0,2}\d)",
-                     re.I)
-_SEASONS = re.compile(r"\bSeasons[ .]?\d{1,2}[ .]?(?:[-~+&,]|to|and)[ .]?\d", re.I)
-# "Season 1-5", "S01-05": in the name of one video the second number is an episode.
-_SEASONS_IN_PACK = re.compile(r"\b(?:S|(?:Season|Series)[ .]?)\d{1,2}(?:[-~+&,]|[ .](?:to|and|&|\+)[ .])\d{1,2}\b", re.I)
+_SEASON = re.compile(r"\bS(\d{1,2})\b", re.I)
+# "S1-5", "S1 to 5": in the name of one video the second number is an episode.
+_SEASONS_IN_PACK = re.compile(r"\bS\d{1,2}(?:[-~+&,]|[ .](?:to|and|do|i|&|\+)[ .])\d{1,2}\b", re.I)
+_LEADING = re.compile(r"\s*(\d{2,3})(?:\.(?=\D)|\s-\s|\s*$)")                                # "05. Title", "05 - Title", "05"
 SEVERAL = "several"
 _PART = re.compile(r"\b(?:part|vol(?:ume)?|dis[ck]|dvd|box|set)\W*\d{1,3}\s*$", re.I)  # a pack's "Season 5 Part 2"
 
@@ -223,16 +240,39 @@ def audio_of(text):
     return None
 
 
+def _plain_number(m):
+    g = m.groupdict()
+    if g["seasons"]:
+        return f"S{g['first']}-S{g['last']}"
+    if g["nth2"]:
+        return f"S{g['nth2']}E{g['number2']}"
+    if g["season"] or g["nth"]:
+        return f"S{g['season'] or g['nth']}"
+    if g["cap"]:
+        return f"S{g['cap']}E{g['of']}" + (f"-E{g['until']}" if g["until"] else "")
+    if g["from"]:
+        return f"E{g['from']}-E{g['to']}"
+    return f"E{g['episode'] or g['number']}"
+
+
+def plain_numbers(text):
+    """"Sezon 1 odc. 05" -> "S1 E05": the text (folded) with written-out season and episode numbers made plain."""
+    return _WRITTEN.sub(_plain_number, text)
+
+
 def parse(name, titles=None):
     """Parse a release or file name. Path components are allowed; the last one wins, its folders only say the season
     when it does not. titles: the movie/show (and episode) titles, whose words never make a file an extra."""
     titles = [titles] if isinstance(titles, str) else list(titles or [])
     *folders, base = re.split(r"[\\/]", name)
-    base = without_extension(base).replace("_", " ").replace("\u2013", "-").replace("\u2014", "-")
-    rel = Release(name=name, group=_group(base))
+    base = without_extension(base)
+    rel = Release(name=name, group=_group(base.replace("_", " ")))
+    base = _JOINED.sub(r"\1-", fold(base)).replace("_", " ")
     rel.resolution = _first(_RESOLUTIONS, base)
     rel.codec = _first(_CODECS, base)
     rel.audio = audio_of(without_titles(base, titles))
+    if not (_NUMBERED.search(base) or _BY_X.search(base)):  # "S02E03 - Episode 13": there it is the episode's title
+        base = plain_numbers(base)
 
     # Remove bracketed tags, CRC hashes, years and technical tokens before numbering.
     core = re.sub(r"\[[^\]]*\]|\{[^}]*\}", " ", _IN_BRACKETS.sub(r" \1 ", _SHORT_GROUP.sub("", base)))
@@ -247,20 +287,20 @@ def parse(name, titles=None):
     before, after, season = core, "", None
     if not _NUMBERED.search(core):
         core = _BY_X.sub(r"S\1E\2", core)
-    m = _NUMBERED.search(core)
+    m = _NUMBERED.search(core) or _EPISODE_ONLY.search(core)
     if m:
         end = _read_episodes(rel, core, m, is_file)
         before, after = core[:m.start()], core[end:]
-    else:
+    if rel.season is None:
         season = _season(core, is_file)
         if season is None:  # only inside brackets: "[Season 2]", "(Batch S02 S2)"
             season = _season(" ".join(re.findall(r"[\[(]([^\])]*)[\])]", base)), is_file)
+        if season is None:
+            season = _folder_season(folders)
         # Drop the season words so "Season 2" is not read as episode 2.
         core = _SEASON.sub(" ", core)
-    if season == SEVERAL:
-        rel.is_batch = True  # "S01-S05": the file inside decides
-    elif rel.season is None and not rel.is_batch:
-        rel.season = season if season is not None else _folder_season(folders)
+        rel.season = None if season == SEVERAL else season
+        rel.is_batch = rel.is_batch or season == SEVERAL  # "S01-S05": the file inside decides
 
     if not m and season != SEVERAL:
         _read_number(rel, core if is_file else _PART.sub(" ", core), titles)
@@ -272,17 +312,19 @@ def parse(name, titles=None):
 
 
 def _read_episodes(rel, core, m, is_file):
-    """Season and episode(s) of "S01E02" and all that belongs to it ("-E03", "E03E04"); where that ends."""
-    rel.season, first, digits = int(m.group(1)), int(m.group(2)), len(m.group(2))
+    """Season (when stated) and episode(s) of "S01E02" and all that belongs to it ("-E03", "E03E04"); where that ends."""
+    rel.season, first, digits = int(m.group(1)) if m.group(1) else None, int(m.group(2)), len(m.group(2))
     rel.version = int(m.group(3)) if m.group(3) else None
     last, end = first, m.end()
+    if m.group(1) and digits == 4 and first % 100 == first // 100 + 1:
+        first, last = first // 100, first % 100  # "S05E1314", but "Klan odc. 2021" is one episode
     while True:
         more = _AND_EPISODE.match(core, end)
         if not more:
             break
         season, number, joined = more.groups()
         if season and int(season) != rel.season:
-            rel.season, rel.version, rel.is_batch = None, None, True  # "S01E01-S08E22": a pack of several seasons
+            rel.season, rel.version = None, None  # "S01E01-S08E22": a pack of several seasons
             return more.end()
         if joined and (not digits <= len(joined) <= digits + 1
                        or (is_file and int(joined) - first >= MAX_IN_ONE_FILE)):
@@ -300,8 +342,8 @@ def _read_episodes(rel, core, m, is_file):
 
 def _season(text, is_file):
     """The season a name or a folder states; None: none; SEVERAL: more than one ("S01-S05")."""
-    found = {int(next(g for g in m.groups() if g)) for m in _SEASON.finditer(text)}
-    if len(found) > 1 or _SEASONS.search(text) or (not is_file and _SEASONS_IN_PACK.search(text)):
+    found = {int(m.group(1)) for m in _SEASON.finditer(text)}
+    if len(found) > 1 or (not is_file and _SEASONS_IN_PACK.search(text)):
         return SEVERAL
     return found.pop() if found else None
 
@@ -309,7 +351,7 @@ def _season(text, is_file):
 def _folder_season(folders):
     """The season of the closest folder that states one: "Show/Season 2/Episode 01.mkv"."""
     for folder in reversed(folders):
-        folder = folder.replace("_", " ")
+        folder = plain_numbers(fold(folder).replace("_", " "))
         if re.fullmatch(r"\s*specials?\s*", folder, re.I):
             return 0
         season = _season(re.sub(r"\bS(\d{1,2})[ .]?E\d.*", r"S\1", folder, flags=re.I), False)
@@ -319,17 +361,19 @@ def _folder_season(folders):
 
 
 def _read_number(rel, core, titles):
-    """The episode of a name without "S01E02": "Show - 03", "E03", "Episode 3", "Show 03"."""
+    """The episode of a name without "S01E02" or "E02": "Show - 03", "Show 03", "03. Title" in a season's folder."""
     title = _title_pattern(titles[0]) if titles and titles[0] else None
-    if title and title.match(fold(core)):
-        core = title.sub(" ", fold(core), count=1)  # "The 100", "Mob Psycho 100": no episode number
+    if title and title.match(core):
+        core = title.sub(" ", core, count=1)  # "The 100", "Mob Psycho 100": no episode number
     m = re.search(r"\s-\s(\d{1,4})\s?[-~]\s?(\d{1,4})\b", core)
     if m and int(m.group(1)) < int(m.group(2)):
         rel.episode_range, rel.is_batch = (int(m.group(1)), int(m.group(2))), True
         return
+    m = _LEADING.match(core) if rel.season else None
+    if m and (len(m.group(1)) == 2 or int(m.group(1)) // 100 == rel.season):
+        rel.episode = int(m.group(1)) % 100  # "05. Title", "205 - Title"
+        return
     m = (re.search(r"\s-\s(\d{1,4})(?:v(\d))?(?=\s|$)", core)
-         or re.search(r"\bE[Pp]?\.?\s?(\d{1,4})(?:v(\d))?\b", core)
-         or re.search(r"\bEpisode[ .]{1,2}(\d{1,4})()\b", core, re.I)
          # Bare trailing number: "Show 03". Avoid 4-digit years.
          or re.search(r"\s(\d{1,3})(?:v\d)?()\s*$", core))
     if m:
