@@ -3,7 +3,8 @@ existing resolver, source list and cleanup work unchanged.
 
 API (TorBox official SDK docs, TorrentsService.md, checked 2026-10-11):
   POST /v1/api/torrents/createtorrent     form: magnet, seed, allow_zip
-  GET  /v1/api/torrents/mylist?id=&bypass_cache=true
+  GET  /v1/api/torrents/mylist?id=&bypass_cache=true      one torrent
+  GET  /v1/api/torrents/mylist?limit=&offset=&bypass_cache=true
   GET  /v1/api/torrents/requestdl?token=&torrent_id=&file_id=
   POST /v1/api/torrents/controltorrent    {"torrent_id", "operation": "delete"}
   GET  /v1/api/torrents/checkcached?hash=a,b&format=object&list_files=true
@@ -49,7 +50,10 @@ class TorBox:
         except errors.HttpError as exc:
             self._raise_for(exc.payload, exc.status)
             raise
-        data = resp.json() or {}
+        try:
+            data = resp.json() or {}
+        except ValueError:  # cut off, or a web page instead of an answer
+            raise errors.NetworkError("TorBox sent an answer that cannot be read") from None
         if data.get("success") is False:
             self._raise_for(data, resp.status)
             raise errors.HttpError(f"TorBox error: {data.get('error') or 'unknown'}", resp.status, data)
@@ -78,8 +82,10 @@ class TorBox:
             return "magnet_conversion"
         return "downloading" if state in _DOWNLOADING or state.startswith("stalled") else "queued"
 
-    def torrents(self, limit=100):
-        items = self._call("GET", "/torrents/mylist", params={"limit": limit, "bypass_cache": "true"}) or []
+    def torrents(self, limit=100, offset=0):
+        """One page of the account; resolver.account_torrents reads all of it."""
+        items = self._call("GET", "/torrents/mylist",
+                           params={"limit": limit, "offset": offset, "bypass_cache": "true"}) or []
         return [{"id": str(t.get("id")), "hash": (t.get("hash") or "").lower(), "status": self._status(t),
                  "filename": t.get("name"), "bytes": t.get("size")} for t in items]
 
