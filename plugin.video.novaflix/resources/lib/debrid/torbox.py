@@ -37,6 +37,7 @@ class TorBox:
 
     def __init__(self, api_key):
         self.key = api_key.strip()
+        self.no_list = False
         redact.register_secret(self.key)
 
     # -- transport ----------------------------------------------------------------
@@ -85,7 +86,9 @@ class TorBox:
     def torrents(self, limit=100, offset=0):
         """One page of the account; resolver.account_torrents reads all of it."""
         items = self._call("GET", "/torrents/mylist",
-                           params={"limit": limit, "offset": offset, "bypass_cache": "true"}) or []
+                           params={"limit": limit, "offset": offset, "bypass_cache": "true"})
+        self.no_list = not isinstance(items, list)  # an answer without a list: perhaps empty, perhaps a hiccup
+        items = [] if self.no_list else items
         return [{"id": str(t.get("id")), "hash": (t.get("hash") or "").lower(), "status": self._status(t),
                  "filename": t.get("name"), "bytes": t.get("size")} for t in items]
 

@@ -27,17 +27,17 @@ class WatchHistory:
 
     def save_position(self, media_type, tmdb_id, season, episode, position_s, duration_s):
         """Store progress; returns True when the episode or movie is now watched. Opened again for under a minute,
-        an earlier resume point stays: that was not watching."""
+        everything stays as it was, its place in Continue Watching too: that was not watching."""
         watched = bool(duration_s) and position_s >= WATCHED_AT * duration_s
         resume = 0 if watched or position_s < MIN_RESUME_S else position_s
         self._run(
             "INSERT INTO watch_history (media_type, tmdb_id, season, episode, position_s, duration_s, watched, "
             "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(media_type, tmdb_id, season, episode) DO UPDATE "
-            "SET position_s = CASE WHEN ? THEN position_s ELSE excluded.position_s END, "
-            "duration_s = excluded.duration_s, "
-            "watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at",
+            "SET position_s = excluded.position_s, duration_s = excluded.duration_s, "
+            "watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at "
+            "WHERE excluded.watched = 1 OR excluded.position_s > 0",
             (media_type, int(tmdb_id), int(season), int(episode), float(resume), float(duration_s or 0),
-             int(watched), _clock(), int(not watched and position_s < MIN_RESUME_S)))
+             int(watched), _clock()))
         return watched
 
     def mark(self, media_type, tmdb_id, season, episode, watched):

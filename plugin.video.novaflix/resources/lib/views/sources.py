@@ -14,6 +14,7 @@ from resources.lib.debrid.resolver import account_torrents
 from resources.lib.kodi import log, paths, ui
 from resources.lib.sources import discovery, precheck, quality, ranking
 from resources.lib.views import play
+from resources.lib.storage.added import AddedTorrents
 from resources.lib.storage.cache import Cache
 
 CANDIDATE_TTL = 3600
@@ -569,6 +570,7 @@ def add_magnet(request):
     torrent_id = client.add_magnet(magnet)
     if torrent_id:
         client.select_files(torrent_id, "all")
+        AddedTorrents(paths.profile_dir()).forget(torrent_id)  # the owner wants it: never NovaFlix's to remove
     log.info(f"magnet added to {service.label()} by owner")
     ui.notify(service.label(), ui.string(30157) % service.label())
     ui.refresh()

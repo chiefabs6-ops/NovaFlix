@@ -161,3 +161,157 @@ def test_what_up_next_does_with_polish(monkeypatch, polish, ready, plays, opens)
         assert "Polish" in xbmcgui.select_calls[0][0]
     elif opens:
         assert "Polish" not in xbmcgui.select_calls[0][0]
+
+
+# -- TorBox: what is NovaFlix's own, and what is not ---------------------------------------------------------------------------
+
+class Account:
+    """One TorBox account over the real client: `data` is what mylist answers."""
+
+    def __init__(self, data):
+        import json
+        from resources.lib.net import http
+        self.data, self.deleted = data, []
+
+        def answer(method, url, headers, body, timeout, context):
+            if "createtorrent" in url:
+                return 200, {}, json.dumps({"success": True, "data": {"torrent_id": 7}}).encode()
+            if "requestdl" in url:
+                return 200, {}, json.dumps({"success": True, "data": "https://store.example/f.mkv"}).encode()
+            if "id=" in url and "mylist" in url:
+                return 200, {}, json.dumps({"success": True, "data": TORRENT}).encode()
+            return 200, {}, json.dumps({"success": True, "data": self.data}).encode()
+        http.set_transport(answer)
+
+
+HASH = "a" * 40
+TORRENT = {"id": 7, "hash": HASH, "name": "Film.2020.1080p", "download_finished": True, "download_present": True,
+           "files": [{"id": 0, "name": "Film.2020.1080p.mkv", "size": 9}]}
+
+
+def _resolver():
+    from resources.lib.debrid.resolver import Resolver
+    from resources.lib.debrid.torbox import TorBox
+    from resources.lib.storage.added import AddedTorrents
+    added = AddedTorrents(paths.profile_dir())
+    return Resolver(TorBox("TORBOXKEY000000000001"), added), added
+
+
+def _wanted():
+    from resources.lib import media
+    from resources.lib.sources import discovery
+    return discovery.for_title(media.Title("movie", 9, "Film", year=2020, imdb_id="tt1"))
+
+
+@pytest.mark.parametrize("data,ours", [([], True), (None, False), ({}, False)], ids=["empty", "null", "odd"])
+def test_without_a_list_of_the_account_nothing_is_taken_for_our_own(data, ours):
+    """TorBox can answer an add with the torrent it already has: the owner's would be removed after playing."""
+    from resources.lib.models import Candidate
+    Account(data)
+    resolver, added = _resolver()
+    resolver.resolve(Candidate("torrentio", "Film.2020", info_hash=HASH), _wanted())
+    assert added.is_ours("7") is ours
+
+
+@pytest.mark.parametrize("own,kept,cleaned", [(True, False, True), (True, True, False), (False, False, False)],
+                         ids=["ours", "ours and kept", "the owner's"])
+def test_our_own_leftover_goes_when_it_is_played_from_the_account(own, kept, cleaned):
+    """Back on "keep or remove?" leaves the download; once it plays, it is cleaned up like any other (DEC-019)."""
+    import json
+    from resources.lib import router
+    from resources.lib.models import Candidate
+    from resources.lib.views import play
+    Account([TORRENT])
+    resolver, added = _resolver()
+    if own:
+        added.remember("7", HASH)
+    if kept:
+        added.keep("7")
+    resolver.resolve(Candidate("rdcloud", "Film.2020", info_hash=HASH, rd_torrent_id="7", rd_file_id=0), _wanted())
+    play.hand_off(router.Request(-1, "watch"), resolver, {"type": "movie", "id": 9, "season": 0, "episode": 0})
+    announced = json.loads(ui.get_window_property("novaflix.playing"))
+    assert ("cleanup_torrent" in announced) is cleaned
+
+
+def test_a_magnet_the_owner_adds_is_never_ours(monkeypatch):
+    import xbmcaddon
+    from resources.lib import router
+    xbmcaddon.settings["torbox_api_key"] = "TORBOXKEY000000000001"
+    Account([])
+    _, added = _resolver()
+    added.remember("7", HASH)        # from an earlier try
+    xbmcgui.input_answers.append(f"magnet:?xt=urn:btih:{HASH}")
+    router.dispatch(["plugin://plugin.video.novaflix/rd/add_magnet", "-1", ""])
+    assert not added.is_ours("7")
+
+
+def test_a_search_with_a_provider_down_is_kept_for_five_minutes_only(monkeypatch):
+    from resources.lib.sources import discovery
+    from resources.lib.storage.cache import Cache
+    from resources.lib.views import watch as watch_view
+    kept = []
+    monkeypatch.setattr(Cache, "set", lambda self, key, value, ttl: kept.append(ttl))
+    wanted, cache = _wanted(), Cache(paths.profile_dir())
+    for outcomes in ({"rdcloud": "ok", "torrentio": "ok"}, {"rdcloud": "empty", "torrentio": "failed"},
+                     {"rdcloud": "failed", "torrentio": "failed"}):
+        monkeypatch.setattr(discovery, "discover", lambda *a, outcomes=outcomes, **k: (outcomes, []))
+        watch_view.discover_and_save(wanted, wanted.show, None, None, discovery.Settings(), cache, lambda: False)
+    assert kept == [3600, 300]
+
+
+# -- history -------------------------------------------------------------------------------------------------------------------
+
+def _shows(monkeypatch):
+    import xbmcaddon
+    from resources.lib import media
+    from resources.lib.metadata.library import Library
+    xbmcaddon.settings["tmdb_token"] = "TESTTOKEN"
+    show = media.Title("tv", 5, "Show", date="2020-01-01", seasons=[media.SeasonRef(1, air_date="2020-01-01")],
+                       last_aired=(1, 6, "2020-01-06"))
+    monkeypatch.setattr(Library, "title", lambda *a: show)
+    monkeypatch.setattr(Library, "cached_title", lambda *a: show)
+    monkeypatch.setattr(Library, "_season", lambda *a: [
+        media.Episode(5, 1, n, air_date=f"2020-01-0{n}") for n in range(1, 7)])
+    history = WatchHistory(paths.profile_dir())
+    history.remember_title(show)
+    return show, history
+
+
+def test_a_quick_look_at_an_old_episode_changes_nothing(monkeypatch):
+    _, history = _shows(monkeypatch)
+    history.mark("tv", 5, 1, 1, True)
+    history.save_position("tv", 5, 1, 2, 1200, 3000)
+    history.save_position("tv", 5, 1, 1, 5, 3000)      # E1 again for 5 seconds
+    assert lists.load("continue").cards[0].action == ("watch", "tv", 5, 1, 2, 1200)
+
+
+def test_after_a_rewatch_the_started_episode_goes_on_where_it_was(monkeypatch):
+    from resources.lib.gui import actions
+    show, history = _shows(monkeypatch)
+    history.save_position("tv", 5, 1, 2, 1200, 3000)
+    history.save_position("tv", 5, 1, 1, 2950, 3000)   # E1 seen to its end after that
+    card = lists.load("continue").cards[0]
+    assert card.action == ("watch", "tv", 5, 1, 2, 1200) and (card.position, card.duration) == (1200, 3000)
+    actions.play_title(show)
+    assert xbmc.builtins_executed[-1].endswith("watch?type=tv&id=5&s=1&e=2&resume=1200)")
+
+
+def test_two_processes_make_a_new_history_file_at_once(tmp_path):
+    import threading
+    from resources.lib.storage import db
+    problems = []
+    for n in range(8):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        start_together = threading.Barrier(4)
+
+        def open_it(folder=str(folder), gate=start_together):
+            gate.wait()
+            try:
+                db.open_user_db(folder).close()
+            except Exception as exc:  # noqa: BLE001 - reported below
+                problems.append(repr(exc))
+        threads = [threading.Thread(target=open_it) for _ in range(4)]
+        [t.start() for t in threads]
+        [t.join(10) for t in threads]
+    assert problems == []

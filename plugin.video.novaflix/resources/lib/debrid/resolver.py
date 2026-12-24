@@ -189,7 +189,7 @@ class Resolver:
     def _in_account(self, info_hash):
         """(id of the account's working torrent with this hash or None, whether one added now is NovaFlix's own).
         It is not when the owner already had that hash, even as a torrent that failed: TorBox can answer with the
-        one it has."""
+        one it has. Nor when TorBox gave no list at all: then nobody knows."""
         ours, count = True, 0
         for t in account_torrents(self.rd):
             count += 1
@@ -198,11 +198,13 @@ class Resolver:
             if t.get("status") not in BROKEN:
                 return t["id"], False
             ours = ours and self.added.is_ours(t["id"])
-        return None, ours and count < ACCOUNT_PAGE * ACCOUNT_PAGES
+        listed = not getattr(self.rd, "no_list", False)
+        return None, ours and listed and count < ACCOUNT_PAGE * ACCOUNT_PAGES
 
     def resolve(self, candidate, wanted, chosen_file_id=None, torrent_id=None):
         """Stream URL for the candidate. May raise NotReady, AmbiguousFile, BadSource."""
         if candidate.origin == "rdcloud":
+            self.torrent_id = candidate.rd_torrent_id  # one of NovaFlix's own goes once it plays, like any other
             try:
                 info = self.rd.torrent_info(candidate.rd_torrent_id)
             except errors.HttpError as exc:

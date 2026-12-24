@@ -232,7 +232,8 @@ def _continue_cards(network, limit=None):
                 log.warning(f"continue watching: next of {row['media_type']}:{row['tmdb_id']} unknown: {exc}")
                 next_ref = ()  # unknown: open the title page
             else:
-                if next_ref is None:
+                row, next_ref = _started(row, next_ref, states)
+                if next_ref is None and row["watched"]:
                     upcoming = _next_air(title, row)
                     if upcoming is None:
                         continue  # caught up
@@ -251,6 +252,14 @@ def _continue_cards(network, limit=None):
         if limit and len(out) >= limit:
             break  # Home shows a row's first cards only: the rest is never read
     return out
+
+
+def _started(row, next_ref, states):
+    """The episode after a watched one that was started before: go on there, not at its beginning."""
+    position, duration, _ = states.get(tuple(next_ref or ()), (0, 0, False))
+    if not position:
+        return row, next_ref
+    return dict(row, season=next_ref[0], episode=next_ref[1], position_s=position, duration_s=duration, watched=False), None
 
 
 def _continue_title(library, row, online):

@@ -74,7 +74,7 @@ def play_title(title):
         next_ref = library.next_episode(full, row["season"], row["episode"],
                                         watched={ref for ref, state in states.items() if state[2]})
         if next_ref:
-            watch(title.media_type, title.tmdb_id, *next_ref)
+            watch(title.media_type, title.tmdb_id, *next_ref, resume_s=states.get(tuple(next_ref), (0,))[0])
             return
     first = next((s.number for s in full.seasons if s.number > 0), 1)
     watch(title.media_type, title.tmdb_id, first, 1)
