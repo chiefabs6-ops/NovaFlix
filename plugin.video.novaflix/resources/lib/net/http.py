@@ -1,9 +1,10 @@
 """The only HTTP client in NovaFlix (SEC-05/08/09).
 
-- HTTPS only, certificate verification on.
+- HTTPS only, certificate verification on; a redirect may not leave HTTPS, and logins stay with their host.
 - Timeouts on every request.
-- GET retried at most MAX_RETRIES times on network errors, 5xx and short
-  429s, with exponential backoff; POST/DELETE never retried.
+- GET retried at most MAX_RETRIES times on network errors (cut-off, broken
+  or non-JSON bodies included), 5xx and short 429s, with exponential backoff;
+  POST/DELETE never retried.
 - Per-host rate limit inside this process (each Kodi plugin call is its own
   process, so cross-call limits rely on servers' 429 + Retry-After).
 - Error messages carry a redacted URL only.
@@ -17,7 +18,9 @@ import time
 import urllib.error
 import uuid
 import urllib.request
+import zlib
 from collections import defaultdict, deque
+from http.client import HTTPException
 from urllib.parse import urlencode, urlsplit
 
 from resources.lib import errors, redact
@@ -50,19 +53,37 @@ class Response:
         self.status = status
         self.headers = headers
         self.body = body
+        self._data = None
 
     def json(self):
-        return json.loads(self.body.decode("utf-8")) if self.body else None
+        """The parsed body (every service NovaFlix asks answers in JSON); None without one."""
+        if self._data is None and self.body:
+            try:
+                self._data = json.loads(self.body.decode("utf-8"))
+            except ValueError:  # a broken body, or a Wi-Fi login page
+                raise errors.NetworkError("the answer is not JSON") from None
+        return self._data
 
     @property
     def text(self):
         return self.body.decode("utf-8", "replace")
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).scheme != "https":
+            raise urllib.error.URLError("redirect away from HTTPS refused")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urlsplit(newurl).hostname != urlsplit(req.full_url).hostname:
+            new.headers.pop("Authorization", None)
+        return new
+
+
 def _urllib_transport(method, url, headers, body, timeout, context):
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _Redirects)
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
+        with opener.open(request, timeout=timeout) as resp:
             return resp.status, dict(resp.headers.items()), resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, dict(exc.headers.items()) if exc.headers else {}, exc.read() or b""
@@ -176,18 +197,21 @@ def request(method, url, params=None, data=None, json_body=None, multipart=None,
         _wait_for_rate_limit(host)
         try:
             status, resp_headers, resp_body = _transport(method, url, send_headers, body, timeout, _ssl_context())
-        except (OSError, ssl.SSLError) as exc:
-            # socket.timeout, URLError, ConnectionError and SSL errors are all OSError.
+            if any(k.lower() == "content-encoding" and v.lower() == "gzip" for k, v in resp_headers.items()):
+                resp_body = gzip.decompress(resp_body)
+            response = Response(status, resp_headers, resp_body)
+            if retryable and 200 <= status < 300:
+                response.json()
+        except (OSError, ssl.SSLError, HTTPException, EOFError, zlib.error, errors.NetworkError) as exc:
+            # socket.timeout, URLError, ConnectionError, SSL errors and a bad gzip header are all OSError;
+            # an answer cut off half way is an HTTPException, EOFError or zlib.error.
             if last:
                 raise errors.NetworkError(f"{method} {safe_url} failed: {type(exc).__name__}") from None
             _sleep(BACKOFF_BASE * 2 ** attempt)
             continue
 
-        if any(k.lower() == "content-encoding" and v.lower() == "gzip" for k, v in resp_headers.items()):
-            resp_body = gzip.decompress(resp_body)
-
         if 200 <= status < 300:
-            return Response(status, resp_headers, resp_body)
+            return response
 
         payload = _decode_payload(resp_body)
         message = f"{method} {safe_url} returned HTTP {status}"

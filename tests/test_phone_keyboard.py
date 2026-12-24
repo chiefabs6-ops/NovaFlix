@@ -271,3 +271,32 @@ def test_home_screen_name_is_novaflix_not_the_address(kb):
     assert "<title>NovaFlix</title>" in page and 'name="apple-mobile-web-app-title" content="NovaFlix"' in page
     data = json.loads(call(kb.port, "GET", "/p/abcdefgh/manifest.webmanifest")[1])
     assert data["name"] == data["short_name"] == "NovaFlix"
+
+
+@pytest.mark.parametrize("text", ["[]", "null", "3", '"x"'])
+def test_pairing_file_that_is_not_an_object_is_ignored(text):
+    with open(os.path.join(paths.profile_dir(), pk.PAIRING_FILE), "w") as f:
+        f.write(text)
+    assert pk.load_pairing(paths.profile_dir()) is None
+
+
+def test_broken_connection_prints_no_traceback(capfd):
+    keyboard = pk.PhoneKeyboard("127.0.0.1")
+    try:
+        try:
+            raise ConnectionResetError("gone")
+        except ConnectionResetError:
+            keyboard._server.handle_error(None, ("127.0.0.1", 1))
+    finally:
+        keyboard.stop()
+    assert capfd.readouterr().err == ""
+    assert any("connection failed" in message for _, message in xbmc.log_records)
+
+
+def test_page_speaks_of_films_and_shows_in_novaflix_colours():
+    assert "Type a film or show title, then press Search on TV." in pk.PAGE
+    assert 'placeholder="Film or show title"' in pk.PAGE
+    assert "anime" not in pk.PAGE.lower()
+    assert "#05070a" in pk.PAGE and "#00a6d6" in pk.PAGE
+    for old in ("#02050d", "#8b3fe0", "#4a58d9", "#5b1fd6", "#0663cc"):
+        assert old not in pk.PAGE + pk.EXPIRED + pk.manifest("x")
