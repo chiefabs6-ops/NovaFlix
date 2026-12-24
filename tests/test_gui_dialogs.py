@@ -240,3 +240,21 @@ def test_moving_onto_a_group_heading_steps_over_it():
         w.onAction(xbmcgui.Action(92))
     xbmcgui.modal_scripts.append(script)
     assert ui.select_details("x", rows, extras=extras) == -1
+
+
+def test_up_never_stops_on_the_first_heading_without_a_best_pick():
+    """The heading shows no focus: Up from the first row goes to the tabs, or stays on the row."""
+    rows = [("a.mkv", "1080p · Needs downloading"), ("b.mkv", "720p · Needs downloading")]
+    extras = [{"heading": "1080p · 1"}, {"heading": "720p · 1"}]
+    seen = []
+
+    def walk(window):
+        listed = window.getControl(ids.SOURCES_LIST)
+        window.setFocusId(ids.SOURCES_LIST)
+        listed.selectItem(0)                      # Kodi has moved the selection to the heading by now
+        window.onAction(xbmcgui.Action(ids.ACTION_MOVE_UP))
+        seen.append((listed.getSelectedPosition(), window.getFocusId()))
+        back(window)
+    xbmcgui.modal_scripts.append(walk)
+    ui.select_details("Film", rows, extras=extras)
+    assert seen == [(1, ids.SOURCES_LIST)]

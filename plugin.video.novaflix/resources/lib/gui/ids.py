@@ -56,6 +56,7 @@ ACTION_MOVE_LEFT = 1
 ACTION_MOVE_RIGHT = 2
 ACTION_MOVE_UP = 3
 ACTION_MOVE_DOWN = 4
+ACTION_PAGE_UP = 5
 ACTION_MOVES = {1, 2, 3, 4, 5, 6}  # left, right, up, down, page up, page down
 
 # Each task that adds a layout adds its entry here.

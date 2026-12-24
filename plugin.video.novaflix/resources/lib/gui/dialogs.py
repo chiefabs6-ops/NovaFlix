@@ -136,16 +136,18 @@ class _SourcesWindow(_Modal):
 
     def onAction(self, action):
         action_id = action.getId()
-        if action_id in (ids.ACTION_MOVE_UP, ids.ACTION_MOVE_DOWN) and self.getFocusId() == ids.SOURCES_LIST:
-            # a heading is not a row to stop on: step over it the way the press was going
+        if action_id in ids.ACTION_MOVES and self.getFocusId() == ids.SOURCES_LIST:
+            # a heading is not a row to stop on (nothing on it shows the focus): step over it the way the press was going
             control = self.getControl(ids.SOURCES_LIST)
             position = control.getSelectedPosition()
             if 0 <= position < len(self.rows_of) and self.rows_of[position] is None:
-                step = 1 if action_id == ids.ACTION_MOVE_DOWN else -1
-                if 0 <= position + step < len(self.rows_of):
-                    control.selectItem(position + step)
-                elif self.best is not None:
-                    self.setFocusId(ids.SOURCES_BEST)
+                up = action_id in (ids.ACTION_MOVE_UP, ids.ACTION_PAGE_UP)
+                control.selectItem(position - 1 if up and position else position + 1)  # a heading has a row under it
+                if up and not position:  # the first heading: on to what is above the list, else back to the first row
+                    above = ([ids.SOURCES_BEST] if self.best is not None else []) + [
+                        c for c in (ids.SOURCES_QUALITY, ids.SOURCES_LANGUAGES) if c in self.tab_rows]
+                    if above:
+                        self.setFocusId(above[0])
             return
         super().onAction(action)
 
