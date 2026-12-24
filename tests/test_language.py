@@ -179,3 +179,11 @@ def test_mixed_statements(name, languages, tabs):
     ("Kurdish & Finnish 2021 1080p", "Kurdish and Finnish")])
 def test_new_language_words_in_titles_are_not_audio(name, title):
     assert tabs_of(cand(name), title) == {"en"}
+
+
+@pytest.mark.parametrize("name,tabs", [
+    ("Film 2021 z polskim dubbingiem 1080p", {"pl"}), ("Film 2021 z polskim lektorem", {"pl"}),
+    ("Film 2021 wersja polska", {"pl"}),
+    ("Film 2021 z polskimi napisami 1080p", {"en"}), ("Film 2021 z napisami PL", {"en"})])
+def test_polish_sentences(name, tabs):
+    assert tabs_of(cand(name)) == tabs

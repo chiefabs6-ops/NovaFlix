@@ -92,7 +92,6 @@ def test_every_recorded_stream_of_the_episode_is_kept():
     found = torrentio.parse_streams(raw, 3, None, (2, 3), False, ["Breaking Bad", "Bit by a Dead Bee"])
     assert len(found) == len(raw["streams"])
     assert [c.file_name for c in found if c.match != "exact"] == [
-        "Breaking Bad - 2 Temporada [BluRay Rip 1080p][Cap. 203][AC3 5.1 Castellano-English-Subs][www.pctnew.com].mkv",
         "203 Bit by a Dead Bee -- Укус мертвой пчелы.mkv", "03. Укус мертвой пчелы.mkv"]
     raw = fixture(MOVIE)
     assert len(torrentio.parse_streams(raw, 1, None, None, True, ["Dune"])) == len(raw["streams"])

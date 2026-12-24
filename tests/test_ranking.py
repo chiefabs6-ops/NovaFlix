@@ -176,3 +176,18 @@ def test_exclude_hevc_knows_every_spelling():
         found = torrentio.parse_streams(raw, 5, None, (1, 5), False, ["Show"])
         result = ranking.build(found, ranking.Filters(excluded_codecs=["HEVC"]), False, titles=["Show"])
         assert result.hidden_by_filters == 1 and not result.shown, codec
+
+
+def test_an_uncertain_episode_is_never_before_a_certain_one():
+    # Up next plays the first ready source by itself.
+    mine = cand("Vegas - Show S01E05", "a" * 40, origin="rdcloud", rd_torrent_id="1", rd_file_id=1, match="best_guess")
+    other = cand("Show.S01E05.480p.HDTV", "b" * 40)
+    assert [c.info_hash[0] for c in ranking.build([mine, other], ranking.Filters(), False).shown] == ["b", "a"]
+    film = cand("Movie", "a" * 40, origin="rdcloud", rd_torrent_id="1", rd_file_id=1, match="best_guess")
+    assert ranking.build([film, other], ranking.Filters(), False, year=2026).shown[0] is film
+
+
+def test_the_first_disc_comes_first():
+    discs = [cand("Heat", "a" * 40, gb, origin="rdcloud", rd_torrent_id="1", rd_file_id=n, file_name=f"Heat CD{n}.avi")
+             for n, gb in ((2, 0.8), (1, 0.7))]
+    assert [c.rd_file_id for c in ranking.build(discs, ranking.Filters(), False, year=1995).shown] == [1, 2]

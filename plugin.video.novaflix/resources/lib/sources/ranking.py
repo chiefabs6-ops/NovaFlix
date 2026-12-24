@@ -99,7 +99,11 @@ def passes(c, filters):
     return True
 
 
-def _sort_key(sort):
+_SECOND_DISC = re.compile(r"\b(?:cd|dis[ck])[ ._-]?[2-9]\b", re.I)
+
+
+def _sort_key(sort, is_show):
+    """is_show: a file that is only most likely the episode comes last, because Up next plays the first by itself."""
     w = quality.WEIGHTS
 
     def key(c):
@@ -113,7 +117,8 @@ def _sort_key(sort):
             return (q.suspect, -max((w["hdr"].get(h, 0) for h in q.hdr), default=-1), points, size)
         if sort == SIZE:
             return (q.suspect, size)
-        return (q.suspect, GROUP_ORDER.get(c.origin, 9), 0 if c.pinned else 1, points, size)
+        return (q.suspect, is_show and c.match == "best_guess", GROUP_ORDER.get(c.origin, 9), 0 if c.pinned else 1,
+                bool(_SECOND_DISC.search(c.file_name or "")), points, size)
     return key
 
 
@@ -135,4 +140,4 @@ def build(candidates, filters, dub_only, last_group=None, last_resolution=None, 
         filtered = dubbed
     else:
         hidden_non_dub = 0
-    return SourceList(sorted(filtered, key=_sort_key(sort)), hidden_by_filters, hidden_non_dub, hidden_cam)
+    return SourceList(sorted(filtered, key=_sort_key(sort, year is None)), hidden_by_filters, hidden_non_dub, hidden_cam)
