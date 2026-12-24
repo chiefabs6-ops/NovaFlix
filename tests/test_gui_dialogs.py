@@ -173,7 +173,7 @@ def test_message_hides_no_button():
 
 def test_select_uses_styled_menu():
     xbmcgui.modal_scripts.append(choose(1))
-    assert ui.select("Which file is this episode?", ["E03.mkv", "E04.mkv"]) == 1
+    assert ui.select("Which file should play?", ["E03.mkv", "E04.mkv"]) == 1
     assert xbmcgui.xml_dialogs[-1].xml_file == "novaflix-menu.xml"
 
 

@@ -51,7 +51,7 @@ msgid "New search..."
 msgstr ""
 
 msgctxt "#30032"
-msgid "Search anime"
+msgid "Search films and shows"
 msgstr ""
 
 msgctxt "#30035"
@@ -79,7 +79,7 @@ msgid "%s reports a problem with your account: %s."
 msgstr ""
 
 msgctxt "#30140"
-msgid "Same as last episode"
+msgid "Same as last time"
 msgstr ""
 
 msgctxt "#30141"
@@ -115,7 +115,7 @@ msgid "No English dub found for this episode. Show all sources anyway?"
 msgstr ""
 
 msgctxt "#30150"
-msgid "No sources found for this episode."
+msgid "No sources found."
 msgstr ""
 
 msgctxt "#30151"
@@ -183,7 +183,7 @@ msgid "Kept in your %s. Find it later under My %s."
 msgstr ""
 
 msgctxt "#30189"
-msgid "Which file is this episode?"
+msgid "Which file should play?"
 msgstr ""
 
 msgctxt "#30190"
@@ -249,7 +249,7 @@ msgid "Clear cache"
 msgstr ""
 
 msgctxt "#30105"
-msgid "Remove stored lists and artwork info so they load fresh. Watch history, favourites and settings are kept."
+msgid "Remove stored lists and artwork info so they load fresh. Watch history, My List and settings are kept."
 msgstr ""
 
 # Dialogs (30110-30199)
@@ -259,7 +259,7 @@ msgid "Clear cache"
 msgstr ""
 
 msgctxt "#30111"
-msgid "Remove cached lists and show details? Your watch history, favourites and settings are not affected."
+msgid "Remove cached lists and title details? Your watch history, My List and settings are not affected."
 msgstr ""
 
 msgctxt "#30112"
@@ -371,7 +371,7 @@ msgid "Kodi default"
 msgstr ""
 
 msgctxt "#30215"
-msgid "Chosen when the file has that audio track; otherwise Kodi's choice is kept. With English audio, an English Signs & Songs subtitle track is turned on if the file has one."
+msgid "Chosen when the file has that audio track; otherwise Kodi's choice is kept. With English audio, subtitles start turned off, except an English forced track (for lines in another language) if the file has one. A source from the Polish tab plays in Polish."
 msgstr ""
 
 msgctxt "#30216"
@@ -387,7 +387,7 @@ msgid "Choose source"
 msgstr ""
 
 msgctxt "#30220"
-msgid "Playback failed. Choose another source for this episode?"
+msgid "Playback failed. Choose another source?"
 msgstr ""
 
 msgctxt "#30221"
@@ -399,7 +399,7 @@ msgid "Mark as unwatched"
 msgstr ""
 
 msgctxt "#30226"
-msgid "Nothing started yet. Episodes you play appear here."
+msgid "Nothing started yet. Films and shows you play appear here."
 msgstr ""
 
 msgctxt "#30228"
@@ -419,7 +419,7 @@ msgid "NovaFlix look"
 msgstr ""
 
 msgctxt "#30233"
-msgid "Show NovaFlix in its own neon screens. Turn off to use Kodi's standard lists."
+msgid "Show NovaFlix in its own screens. Turn off to use Kodi's standard lists."
 msgstr ""
 
 msgctxt "#30234"
