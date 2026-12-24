@@ -3,7 +3,11 @@
 
 import xbmcgui
 
+from resources.lib.gui import cards
+
 CHIPS = 6  # tab chips the source drawer draws (All + five qualities)
+# card kind -> (room of a line in font sizes, lines) of the names on tiles, as tools/gen_layouts.py draws them
+TILE_NAMES = {"tile": (14.2, 3), "genre": (8.2, 2)}
 
 
 def to_listitem(card):
@@ -35,6 +39,9 @@ def to_listitem(card):
     item.setProperty("tag", card.tag)
     item.setProperty("tag_label", card.tag_label)
     item.setProperty("chip_wide", "")
+    if card.kind in TILE_NAMES:
+        for n, line in enumerate(cards.tile_lines(card.label, *TILE_NAMES[card.kind])):
+            item.setProperty(f"line{n}", line)
     for n in range(CHIPS):
         item.setProperty(f"chip{n}", card.chips[n] if n < len(card.chips) else "")
     if card.position > 0 and card.duration > 0:
@@ -42,5 +49,5 @@ def to_listitem(card):
     return item
 
 
-def to_listitems(cards):
-    return [to_listitem(c) for c in cards]
+def to_listitems(page_cards):
+    return [to_listitem(c) for c in page_cards]

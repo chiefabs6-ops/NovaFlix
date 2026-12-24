@@ -2,7 +2,7 @@
 """Search view of the app window (board 6): a search bar with From phone beside it, recent searches as
 chips, and the results split into a Films row and a Shows row. Results load in the background."""
 
-from resources.lib.gui import cards, ids, items, lists
+from resources.lib.gui import cards, fill, ids, items, lists
 from resources.lib.kodi import paths, ui
 from resources.lib.storage import searches
 
@@ -12,10 +12,20 @@ class SearchView:
         self.app = app
         self.query = ""
         self.recent, self.films, self.shows = [], [], []
+        self.row = None      # the results row a card was last chosen in
+        self.left_at = None  # where() of an earlier visit: the card to come back to
 
-    def load(self, query):
+    def where(self):
+        """The result the owner chose last, for coming back to this search (App.back); None without one."""
+        if self.row is None:
+            return None
+        position = max(self.app.window.getControl(self.row).getSelectedPosition(), 0)
+        return {"key": f"search:{self.query}", "row": self.row, "card": self.selected(self.row), "position": position}
+
+    def load(self, query, left_at=None):
         from resources.lib.net import phone_keyboard
         self.query = query
+        self.row, self.left_at = None, left_at
         w = self.app.window
         w.setProperty("search_query", query)
         w.setProperty("search_placeholder", ui.string(30546))
@@ -40,9 +50,9 @@ class SearchView:
         recent = [q for q in searches.recent(paths.profile_dir()) if q != self.query]
         self.recent = [cards.Card(label=q, kind="chip", action=("swap", f"search:{q}"),
                                   size=lists.chip_size(q, "")) for q in recent]
-        control = self.app.window.getControl(ids.SEARCH_RECENT)
-        control.reset()
-        control.addItems(items.to_listitems(self.recent))
+        w = self.app.window
+        fill.Place().refill(w, ids.SEARCH_RECENT, items.to_listitems(self.recent),
+                            w.getControl(ids.SEARCH_RECENT).getSelectedPosition())
         self.app.window.setProperty("search_has_recent", "true" if self.recent else "")
 
     def _deliver(self, name, result, error):
@@ -54,26 +64,34 @@ class SearchView:
             self.app.report(error)
             return
         self.films, self.shows = result
+        target = ids.SEARCH_FILMS if self.films else ids.SEARCH_SHOWS if self.shows else None
         for control_id, row, prop, string_id in ((ids.SEARCH_FILMS, self.films, "search_films_title", 30542),
                                                  (ids.SEARCH_SHOWS, self.shows, "search_shows_title", 30543)):
-            control = w.getControl(control_id)
-            control.reset()
-            control.addItems(items.to_listitems(row))
+            position = 0
+            if row and self.left_at and self.left_at["row"] == control_id:
+                target = control_id
+                position = fill.same_card(row, self.left_at["card"], self.left_at["position"])
+            fill.Place().refill(w, control_id, items.to_listitems(row), position)
             w.setProperty(prop, ui.string(string_id) % len(row) if row else "")
         if not self.films and not self.shows:
             w.setProperty("search_empty", ui.string(30545) % self.query)
         self._fill_recent()
-        if self.films:
-            w.setFocusId(ids.SEARCH_FILMS)
-        elif self.shows:
-            w.setFocusId(ids.SEARCH_SHOWS)
+        if target:
+            w.setFocusId(target)
 
     def focus(self):
+        """The results row the owner is on or left, else the first, else the search bar."""
         w = self.app.window
-        w.setFocusId(ids.SEARCH_FILMS if self.films else ids.SEARCH_SHOWS if self.shows else ids.SEARCH_BAR)
+        shown = [c for c, row in ((ids.SEARCH_FILMS, self.films), (ids.SEARCH_SHOWS, self.shows)) if row]
+        if not shown:
+            w.setFocusId(ids.SEARCH_BAR)
+        elif fill.focus_id(w) not in shown:
+            w.setFocusId(self.row if self.row in shown else shown[0])
+        return True
 
     def selected(self, control_id):
         """The focused result card (long-press menu)."""
+        self.row = control_id
         return self._selected(control_id, self.films if control_id == ids.SEARCH_FILMS else self.shows)
 
     def _selected(self, control_id, row):
@@ -92,7 +110,7 @@ class SearchView:
             if actions.unpair_phone():
                 self.load(self.query)
         else:
-            row = {ids.SEARCH_RECENT: self.recent, ids.SEARCH_FILMS: self.films, ids.SEARCH_SHOWS: self.shows}[control_id]
-            card = self._selected(control_id, row)
+            card = (self._selected(control_id, self.recent) if control_id == ids.SEARCH_RECENT
+                    else self.selected(control_id))
             if card:
                 self.app.run(card.action)

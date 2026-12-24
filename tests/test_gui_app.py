@@ -412,12 +412,12 @@ def test_grid_checks_availability_of_the_cards_around_the_selection(app, monkeyp
         Card(label=f"T{i}", avail="checking", check=("tv", i, 1, 2), action=("watch", "tv", i, 1, 2, 0))
         for i in range(40)]))
     select_sidebar(app, "continue")
-    assert calls == list(range(18))
+    assert calls == list(range(24))  # three rows of eight
     grid = app.window.getControl(ids.GRID)
     app.window.setFocusId(ids.GRID)
     grid.selectItem(24)
     app.window.onAction(xbmcgui.Action(ids.ACTION_MOVE_DOWN))
-    assert calls == list(range(18)) + list(range(24, 40))  # from the selected card's row: 24-39
+    assert calls == list(range(24)) + list(range(24, 40))  # from the selected card's row: 24-39
 
 
 def test_search_action_searches_again(app):
