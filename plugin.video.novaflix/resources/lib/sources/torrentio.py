@@ -16,7 +16,10 @@ DEFAULT_BASE = "https://torrentio.strem.fun"
 FLAGS = {
     "🇬🇧": "en", "🇺🇸": "en", "🇵🇱": "pl", "🇷🇺": "ru", "🇺🇦": "uk", "🇮🇹": "it", "🇪🇸": "es", "🇲🇽": "es",
     "🇫🇷": "fr", "🇩🇪": "de", "🇵🇹": "pt", "🇧🇷": "pt", "🇮🇳": "hi", "🇯🇵": "ja", "🇰🇷": "ko", "🇨🇳": "zh",
-    "🇹🇷": "tr", "🇳🇱": "nl", "🇭🇺": "hu", "🇨🇿": "cs",
+    "🇹🇷": "tr", "🇳🇱": "nl", "🇭🇺": "hu", "🇨🇿": "cs", "🇸🇪": "sv", "🇩🇰": "da", "🇳🇴": "no", "🇫🇮": "fi", "🇮🇸": "is",
+    "🇬🇷": "el", "🇷🇴": "ro", "🇧🇬": "bg", "🇭🇷": "hr", "🇷🇸": "sr", "🇸🇰": "sk", "🇸🇮": "sl", "🇱🇹": "lt", "🇱🇻": "lv",
+    "🇪🇪": "et", "🇹🇭": "th", "🇻🇳": "vi", "🇮🇩": "id", "🇲🇾": "ms", "🇵🇭": "tl", "🇹🇼": "zh", "🇭🇰": "zh", "🇮🇱": "he",
+    "🇸🇦": "ar", "🇮🇷": "fa",
 }
 _FLAG = re.compile("[🇦-🇿]{2}")
 _UNITS = {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12,
@@ -48,7 +51,7 @@ def flag_languages(text):
     return out
 
 
-def _audio(release, file_name, languages):
+def _audio(release, file_name, languages, titles=None):
     """English-dub evidence only (DEC-025).
 
     Flags alone are NOT evidence: on subtitle-only releases Torrentio lists the
@@ -56,7 +59,7 @@ def _audio(release, file_name, languages):
     Torrentio writes "Dubbed" only when an audio dub is present.
     """
     dubbed = bool(re.search(r"\bdubbed\b", languages, re.I))
-    text = f"{release} {file_name or ''}"
+    text = matcher.without_titles(f"{release} {file_name or ''}", titles)
     if matcher.other_language_only(text):
         return None  # the 🇬🇧 flag can come from English subtitles ("[SUB PT-BR ENG]")
     if dubbed and "🇬🇧" in languages:
@@ -78,13 +81,16 @@ def parse_streams(data, number, absolute=None, tvdb=None, is_movie=False, titles
         lines = (stream.get("title") or "").split("\n")
         release = lines[0].strip() if lines else ""
         hints = stream.get("behaviorHints") or {}
-        file_name = hints.get("filename") or (lines[1].strip() if len(lines) > 1 and "👤" not in lines[1] else None)
+        path = lines[1].strip() if len(lines) > 1 and "👤" not in lines[1] else None
+        file_name = hints.get("filename") or path
         stats_index = next((i for i, l in enumerate(lines) if "👤" in l or "💾" in l), None)
         stats = lines[stats_index] if stats_index is not None else ""
         # Languages follow the stats line; file names (which may contain "/") come before it.
         languages = " ".join(lines[stats_index + 1:]) if stats_index is not None else ""
 
-        file_rel = matcher.parse(file_name or release, titles)
+        # The line in the title carries the folders too: "Season 2/Episode 01.mkv".
+        in_folder = path if path and file_name and path.endswith(file_name) else file_name
+        file_rel = matcher.parse(in_folder or release, titles)
         pack_rel = matcher.parse(release, titles)
         if is_movie:
             verdict = not file_rel.is_extra  # the film itself, never its extras
@@ -108,7 +114,7 @@ def parse_streams(data, number, absolute=None, tvdb=None, is_movie=False, titles
             resolution=file_rel.resolution or pack_rel.resolution or matcher.parse(resolution_hint).resolution,
             codec=file_rel.codec or pack_rel.codec,
             release_group=pack_rel.group or file_rel.group,
-            audio=_audio(release, file_name, languages),
+            audio=_audio(release, file_name, languages, titles),
             # A "Subs" line lists subtitle languages: its flags say nothing about the audio.
             languages=[] if re.search(r"\bsubs?\b", languages, re.I) else flag_languages(languages),
             match="exact" if verdict else "best_guess",

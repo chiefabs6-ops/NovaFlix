@@ -1,10 +1,11 @@
 """Grouping, sorting, filters, dub view and "same as last episode" pin
 (DEC-021..DEC-025), cinema-recording filter and quality tabs. Pure functions."""
 
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from resources.lib.sources import quality
+from resources.lib.sources import matcher, quality
 from resources.lib.sources.matcher import RESOLUTION_ORDER
 
 GROUP_ORDER = {"rdcloud": 0, "torrentio": 1}
@@ -37,21 +38,26 @@ BEST, RESOLUTION, SOURCE, HDR, SIZE = "best", "resolution", "source", "hdr", "si
 SORTS = [BEST, RESOLUTION, SOURCE, HDR, SIZE]
 
 
+def _file_key(name):
+    """A file's own name without its folders, the way every provider spells it; None when unknown."""
+    return re.sub(r"[\W_]+", "", matcher.fold(re.split(r"[\\/]", name)[-1]).lower()) if name else None
+
+
 def dedupe(candidates):
-    """One entry per (torrent, file); earlier providers win (TorBox account > Torrentio)."""
-    in_account, seen, out = set(), set(), []
+    """One entry per (torrent, file); earlier providers win (TorBox account > Torrentio). Two files of one torrent
+    (two cuts of a film) are two entries; a file without a name is the same as any other of its torrent."""
+    accounts, files, out = set(), {}, []
     for c in sorted(candidates, key=lambda c: GROUP_ORDER.get(c.origin, 9)):
+        name = _file_key(c.file_name)
+        known = files.setdefault(c.info_hash or c.release_name, set())
         if c.origin == "rdcloud":
-            key = ("rd", c.rd_torrent_id, c.rd_file_id)
-            if c.info_hash:
-                in_account.add(c.info_hash)
-        else:
-            if c.info_hash in in_account:
-                continue  # already listed as ready in the owner's account
-            key = ("hash", c.info_hash or c.release_name)
-        if key in seen:
-            continue
-        seen.add(key)
+            key = (c.rd_torrent_id, c.rd_file_id)
+            if key in accounts:
+                continue
+            accounts.add(key)
+        elif known and (name in known or name is None or None in known):
+            continue  # listed already, maybe as ready in the owner's account
+        known.add(name)
         out.append(c)
     return out
 

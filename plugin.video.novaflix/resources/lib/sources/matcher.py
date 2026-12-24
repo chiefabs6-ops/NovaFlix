@@ -4,23 +4,30 @@ Handles the naming styles seen in Torrentio results (fixtures in
 tests/fixtures): "[Group] Show - 03 (1080p) [HASH].mkv", "Show S02E05",
 "Show S2 - 08", "E3 Title", batches "S01 E01-E14" / "01-12", absolute
 numbering, scene-style "...x265-Group", and extras (NCOP/NCED/PV...).
+A season folder counts when the file name states none ("Season 2/Episode 01.mkv").
 Unknown values stay None; nothing is guessed (DEC-004).
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Optional, Tuple
 
 # Raise on every change to what matches or to the tags read from names: saved source lists carry it
 # (views/watch.py), so lists judged by an older matcher are searched again. 2: first numbered version.
-VERSION = 2
+# 3: account files must be of the title itself; "Special Edition"; numbers in episode titles; season folders;
+#    every way to write several episodes; more languages.
+VERSION = 3
 
 VIDEO_EXTENSIONS = (".mkv", ".mp4", ".avi", ".m4v", ".webm", ".ts", ".mov", ".wmv")
 
-_RESOLUTIONS = [("2160p", r"2160p|\b4k\b|\buhd\b"), ("1080p", r"1080[pi]"), ("720p", r"720p"),
-                ("576p", r"576p"), ("480p", r"480p")]
+# Pixel heights first: "1080p UHD BluRay" is 1080p.
+_RESOLUTIONS = [("2160p", r"2160p"), ("1080p", r"1080[pi]"), ("720p", r"720p"), ("576p", r"576p"), ("480p", r"480p"),
+                ("2160p", r"\b4k\b|\buhd\b")]
 RESOLUTION_ORDER = {"2160p": 4, "1080p": 3, "720p": 2, "576p": 1, "480p": 0}
-_CODECS = [("AV1", r"\bav1\b"), ("HEVC", r"hevc|[xh]\.?265"), ("AVC", r"\bavc\b|[xh]\.?264")]
+_CODECS = [("AV1", r"\bav1\b"), ("HEVC", r"hevc|[xh]\.?265|\b[xh] 265\b"),
+           ("AVC", r"\bavc\b|[xh]\.?264|\b[xh] 264\b")]
 _ENGLISH_DUB = re.compile(r"english[ ._-]?dub|\beng[ ._-]?dub", re.I)
 _ANY_DUB = re.compile(r"\[dub\]|\(dub\)|\bdubbed\b|\bdub\b", re.I)
 _DUAL = re.compile(r"dual[ ._-]?audio|\bdual\b", re.I)
@@ -29,15 +36,75 @@ _ENGLISH = re.compile(r"\benglish\b|\beng\b", re.I)
 _OTHER_LANGUAGE = re.compile(
     r"\b(?:chinese|mandarin|cantonese|spanish|espa[nñ]ol|latino|castellano|cast|portuguese|portugu[eê]s|"
     r"pt[ -]?br|brazilian|french|fran[cç]ais|vf|german|deutsch|italian|italiano|ita|hindi|tamil|telugu|"
-    r"russian|rus|arabic|korean|thai|indonesian|polish|turkish|vietnamese|tagalog)\b", re.I)
-# Subtitle mentions say nothing about audio: "[SUB PT-BR ENG]", "Eng Sub", "EngSubs", "Multi-Subs".
+    r"russian|rus|arabic|korean|thai|indonesian|polish|turkish|vietnamese|tagalog|swedish|danish|norwegian|"
+    r"finnish|dutch|greek|romanian|bulgarian|czech|slovak|slovenian|hungarian|ukrainian|croatian|serbian|hebrew)\b",
+    re.I)
+# Languages as release names write them next to "sub": {word: code}.
+SUBTITLE_WORDS = {word: code for code, words in {
+    "en": "en eng english", "pl": "pl pol polish polskie", "it": "it ita italian italiano",
+    "es": "es esp spa spanish latino castellano", "fr": "fr fre fra french", "de": "de ger deu german",
+    "pt": "pt ptbr por portuguese", "ru": "ru rus russian", "uk": "ua ukr ukrainian",
+    "sv": "se sv swe swedish svensk svenska", "da": "dk da dan danish dansk danske",
+    "no": "no nor norwegian norsk norske", "fi": "fi fin finnish suomi", "nl": "nl nld dut dutch",
+    "el": "gr el gre greek", "ro": "ro rom rum romanian", "bg": "bg bul bulgarian", "cs": "cz cs cze czech",
+    "sk": "sk slk slovak", "sl": "sl slv slovenian", "hu": "hu hun hungarian", "tr": "tr tur turkish",
+    "ar": "ar ara arabic", "he": "he heb hebrew", "hi": "hi hin hindi", "ko": "ko kr kor korean",
+    "ja": "ja jp jpn jap japanese", "zh": "zh chi chs cht chinese", "th": "th tha thai",
+    "vi": "vi vie viet vietnamese", "id": "id ind indo indonesian", "ms": "ms may malay", "hr": "hr cro hrv croatian",
+    "sr": "sr ser srp serbian", "et": "et est estonian", "lv": "lv lav latvian", "lt": "lt lit lithuanian",
+}.items() for word in words.split()}
+_SUB = r"sub(?:s|bed|titles?)?"
+_SUB_LANGUAGE = "(?:pt[ -]?br|" + "|".join(sorted(SUBTITLE_WORDS, key=len, reverse=True)) + ")"
+# Subtitle mentions say nothing about audio: "[SUB PT-BR ENG]", "Eng Sub", "SWESUB", "Multi-Subs", "VOSTFR".
+# In "ENG SUB ITA" the audio is English; in "Castellano-English-Subs" English is an audio language too.
 _SUBTITLE_INFO = re.compile(
-    r"\b(?:eng(?:lish)?|multi|soft|matching(?: soft)?)[ ._-]?subs?\b"
-    r"|\bsub(?:s|titles?)?\b[ :]*(?:[a-z-]{2,6}[ ,/+&]*)*", re.I)
-_EXTRA = re.compile(r"\b(NC ?OP\d*|NC ?ED\d*|OP\d*|ED\d*|PV\d*|CM\d*|Preview|Trailer|Teaser|Menu|Recap|"
-                    r"Specials?|SP\d*|OVA|OAD|ONA|Extras?|Bonus|Creditless|Prologue)\b", re.I)
-# Sample clips inside scene releases: a "Sample" folder or the word in the file name.
-_SAMPLE = re.compile(r"(?:^|[\\/])sample[\\/]|\bsample\b", re.I)
+    rf"\b(?:{_SUB_LANGUAGE}[ ._]?|(?<![a-z]-){_SUB_LANGUAGE}-|[em])(?!sub[ ._]{_SUB_LANGUAGE}\b){_SUB}\b"
+    rf"|\b(?:(?:multi(?:ple)?|soft|hard|matching(?: soft)?)[ ._-]?)?{_SUB}\b"
+    rf"(?:[ ._:/,+&()-]{{1,3}}{_SUB_LANGUAGE}\b(?![ ._-]?(?:dub|audio)))*"
+    r"|\bsub(?:french|ita|eng|spa|esp|ger|pl|nl)\b|\bvost?(?:fr|a|en|e|i)\b", re.I)
+# Words of the technical part of a name: a title is over where one of them stands.
+TAG = (r"(?:\d{3,4}[pi]|\d{3,4}x\d{3,4}|[48]k|uhd|fhd|hd|sd|web(?:dl|rip|cap)?|blu|bluray|remux|bdremux|bdmv|bd\d*|"
+       r"(?:bd|br|dvd|hd|tv|sat|vhs|uhd|cam|hdtv)rip|dvd(?:5|9|r|scr)?|hdtv|pdtv|dsr|hdcam|cam|hdts|telesync|hdtc|"
+       r"[xh]26[456]|hevc|avc|av1|vp9|xvid|divx|(?:8|10|12)bits?|hdr(?:10)?(?:plus)?|dv|dovi|sdr|hlg|atmos|truehd|"
+       r"dts\w*|e?ac3|ddp?\d*|aac\d*|flac|opus|mp3|multi|dual|dub(?:bed)?|sub(?:s|bed)?|[em]subs?|multisubs?|"
+       r"amzn|nf|dsnp|hmax|atvp|hulu|pcok|pmtp|repack\d?|proper|rerip|internal|hybrid)")
+_BONUS = (r"Preview|Trailer|Teaser|Recap|Extras?|Bonus|Featurettes?|Deleted[ ._-]Scenes?|"
+          r"Behind[ ._-]the[ ._-]Scenes|Gag[ ._-]Reel")
+_EXTRA = re.compile(rf"\b(NC ?OP\d*|NC ?ED\d*|OP\d*|ED\d*|PV\d*|CM\d*|{_BONUS}|Menu|Making[ ._-]of|"
+                    r"Specials?[ ._-]{0,3}\d{1,3}|SP ?\d{1,2}|OVA|OAD|ONA|Creditless|Prologue)\b", re.I)
+# After "S01E05" stands the episode's own title ("Christmas Special", "The Menu", "Preview Night"): there only
+# a word that ends it ("S01E05.Trailer.1080p") makes the file something else.
+_EXTRA_AFTER = re.compile(rf"\b(?:(?:{_BONUS})[\s._-]*(?=$|[\[(]|{TAG}\b)|(?:NC ?(?:OP|ED)\d*|Creditless)\b)", re.I)
+# "Special Edition", "Extended Collector's Edition", "Limited Ed.": the film itself, whatever its cut.
+_EDITION_WORD = (r"(?:special|extended|limited|collector'?s?|ultimate|anniversary|deluxe|definitive|theatrical|"
+                 r"director'?s|final|unrated|uncut|remastered|restored|\d{1,3}(?:st|nd|rd|th)|(?:\d|two)[ ._-]dis[ck])")
+_EDITION = re.compile(rf"\b{_EDITION_WORD}(?:[ ._-]+{_EDITION_WORD})*[ ._-]+(?:edition|ed|version|cut)\b", re.I)
+# "Aliens (1986) + Extras": the film with its extras.
+_WITH_EXTRAS = re.compile(r"(?:[+&]|\b(?:and|with|plus|incl(?:uding|udes)?))[ ._]*(?:extras?|featurettes?|trailers?|"
+                          r"bonus(?:[ ._](?:features?|content|disc|material))?)\b", re.I)
+# A scene group that looks like one of the short words ("x264-ED").
+_SHORT_GROUP = re.compile(r"(?<=[^\s-])-(?:OP|ED|PV|CM|OVA|OAD|ONA)\s*$", re.I)
+# Sample clips inside scene releases (the folder or the word in the file name), and folders of bonus material.
+_SAMPLE = re.compile(r"\bsample\b|(?:^|[\\/])(?:samples|extras?|featurettes?|trailers?|bonus|interviews?|"
+                     r"deleted[ ._-]scenes|behind[ ._-]the[ ._-]scenes)[\\/]", re.I)
+
+_NUMBERED = re.compile(r"\bS(\d{1,2})[ .]?EP?[ .]?(\d{1,4})(?:v(\d))?(?=E\d|\b)", re.I)  # "S01E02", "S01.E02", "s01ep02"
+_IN_BRACKETS = re.compile(r"[\[(]\s*((?:S\d{1,2}[ .]?E|\d{1,2}x)\d{2}[^\])]*)[\])]", re.I)          # "Show [1x02] Title"
+_BY_X = re.compile(r"(?<!\w)(\d{1,2})x(?!26[456]\b)(\d{2,3})\b", re.I)                    # "1x02", not "5.1x264"
+# What may follow it in a file of several episodes: "E02", "-E02", " - E02", ".E02", "+E02", "-S01E02". A number
+# without its E counts only when it is joined ("-03"): "S04E03 - 97 Seconds" is episode 3 and its title.
+_AND_EPISODE = re.compile(r"[ .]{0,2}[-~+&,]?[ .]{0,2}(?:S(\d{1,2})[ .]?)?EP?[ .]?(\d{1,4})(?:v\d)?(?=E\d|\b)"
+                          r"|(?:-| ?~ ?)(\d{1,4})\b(?![.:-]\d\d\b)", re.I)
+MAX_IN_ONE_FILE = 4  # "S04E03-97 Seconds.mkv": no video holds more episodes than this
+_SEASON = re.compile(r"\bS(\d{1,2})\b"
+                     r"|\b(?:Season|Series|Saison|Staffel|Stagione|Temporada|Sezon|Сезон)[ .:]{0,2}(\d{1,2})\b"
+                     r"|\b(\d{1,2})(?:(?:st|nd|rd|th)[ .]Season|[ .](?:Temporada|Stagione|Sezon))\b(?![ .:]{0,2}\d)",
+                     re.I)
+_SEASONS = re.compile(r"\bSeasons[ .]?\d{1,2}[ .]?(?:[-~+&,]|to|and)[ .]?\d", re.I)
+# "Season 1-5", "S01-05": in the name of one video the second number is an episode.
+_SEASONS_IN_PACK = re.compile(r"\b(?:S|(?:Season|Series)[ .]?)\d{1,2}(?:[-~+&,]|[ .](?:to|and|&|\+)[ .])\d{1,2}\b", re.I)
+SEVERAL = "several"
+_PART = re.compile(r"\b(?:part|vol(?:ume)?|dis[ck]|dvd|box|set)\W*\d{1,3}\s*$", re.I)  # a pack's "Season 5 Part 2"
 
 
 @dataclass
@@ -58,29 +125,60 @@ class Release:
 SUBTITLE_INFO = _SUBTITLE_INFO
 
 
+_LETTERS = str.maketrans({"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ß": "ss", "æ": "ae",
+                          "Æ": "AE", "œ": "oe", "Œ": "OE", "ı": "i", "\u2018": "'", "\u2019": "'", "`": "'",
+                          "\u2013": "-", "\u2014": "-", "\u00d7": "x"})
+
+
+def fold(text):
+    """The text without accents and typographic signs: "Amélie" -> "Amelie". Case and other scripts stay."""
+    text = text or ""
+    if text.isascii():
+        return text.replace("`", "'")
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if unicodedata.category(c) != "Mn")
+    return unicodedata.normalize("NFC", text).translate(_LETTERS)
+
+
+@lru_cache(maxsize=256)
+def _title_pattern(title):
+    """The title the way release names write it, or None: dots for spaces, "and" for "&", "Greys" for "Grey's",
+    "SWAT" for "S.W.A.T."; a leading article is optional, because release names often drop it."""
+    words = re.findall(r"[^\W_]+(?:'[^\W_]+)*|&", fold(title))
+    pattern, article, joint, last = "", "", "", ""
+    if len(words) > 1 and words[0].lower() in ("the", "a", "an"):
+        article = rf"(?:{re.escape(words.pop(0))}[\W_]+)?"
+    for word in words:
+        if word.lower() in ("&", "and"):
+            joint = r"[\W_]{1,4}(?:(?:and|&)[\W_]{1,4})?" if last else ""
+            continue
+        if last:
+            pattern += joint or (r"[\W_]{0,3}" if len(last) == len(word) == 1 else r"[\W_]{1,4}")
+        pattern += r"['. _-]?".join(map(re.escape, word.split("'")))
+        joint, last = "", word
+    return re.compile(rf"(?<![^\W_]){article}{pattern}(?![^\W_])", re.I) if pattern else None
+
+
 def without_titles(text, titles):
-    """The name with the given titles' words removed: a movie, show or episode title is never a
-    language, an extra ("The Menu", "Ed Wood") or anything else. A leading article is optional,
-    because release names often drop it."""
-    if isinstance(titles, str):
-        titles = [titles]
-    for title in titles or []:
-        words = re.findall(r"\w+", title or "")
-        article = ""
-        if len(words) > 1 and words[0].lower() in ("the", "a", "an"):
-            article = rf"(?:{re.escape(words.pop(0))}[ ._-]+)?"
-        if words:
-            text = re.sub(rf"(?<![^\W_]){article}" + r"[ ._-]+".join(map(re.escape, words)) + r"(?![^\W_])",
-                          " ", text, flags=re.I)
+    """The name with the given titles' words removed (and its accents): a movie, show or episode title is never
+    a language, an extra ("The Menu", "Ed Wood") or anything else."""
+    text = fold(text)
+    for title in [titles] if isinstance(titles, str) else titles or []:
+        pattern = _title_pattern(title or "")
+        if pattern:
+            text = pattern.sub(" ", text)
     return text
 
 
 def without_group(name):
-    """The name without a trailing scene group tag ("...H264-GER" -> "...H264")."""
-    return re.sub(r"-[A-Za-z0-9]{2,20}\s*$", "", _strip_extension(name or ""))
+    """The name without a trailing scene group tag ("...H264-GER" -> "...H264"). "ITA-ENG" and "Multi-Subs" are none."""
+    name = without_extension(name or "")
+    m = re.search(r"([A-Za-z0-9]*)-([A-Za-z0-9]{2,20})\s*$", name)
+    if not m or re.fullmatch(_SUB, m.group(2), re.I) or SUBTITLE_WORDS.keys() >= {g.lower() for g in m.groups()}:
+        return name
+    return name[:m.start(2) - 1]
 
 
-def _strip_extension(name):
+def without_extension(name):
     lower = name.lower()
     for ext in VIDEO_EXTENSIONS:
         if lower.endswith(ext):
@@ -126,77 +224,125 @@ def audio_of(text):
 
 
 def parse(name, titles=None):
-    """Parse a release or file name. Path components are allowed; the last one wins.
-    titles: the movie/show (and episode) titles, whose words never make a file an extra."""
-    base = _strip_extension(re.split(r"[\\/]", name)[-1]).replace("_", " ")
+    """Parse a release or file name. Path components are allowed; the last one wins, its folders only say the season
+    when it does not. titles: the movie/show (and episode) titles, whose words never make a file an extra."""
+    titles = [titles] if isinstance(titles, str) else list(titles or [])
+    *folders, base = re.split(r"[\\/]", name)
+    base = without_extension(base).replace("_", " ").replace("\u2013", "-").replace("\u2014", "-")
     rel = Release(name=name, group=_group(base))
     rel.resolution = _first(_RESOLUTIONS, base)
     rel.codec = _first(_CODECS, base)
-    rel.audio = audio_of(base)
+    rel.audio = audio_of(without_titles(base, titles))
 
     # Remove bracketed tags, CRC hashes, years and technical tokens before numbering.
-    core = re.sub(r"\[[^\]]*\]|\{[^}]*\}", " ", base)
+    core = re.sub(r"\[[^\]]*\]|\{[^}]*\}", " ", _IN_BRACKETS.sub(r" \1 ", _SHORT_GROUP.sub("", base)))
     core = re.sub(r"\((?:19|20)\d\d\)", " ", core)
     core = re.sub(r"\([^)]*(?:p|bit|audio|sub|dub|bd|web|hevc|x26\d|aac|flac|opus|dual|batch)[^)]*\)", " ", core, flags=re.I)
-    core = re.sub(r"\b(?:\d{3,4}p|[xh]\.?26[45]|10[ -]?bits?|8[ -]?bits?|\d\.\d|5\.1|2\.0|aac\d?|ddp?\d?|"
+    core = re.sub(r"\b(?:\d{3,4}p|[xh][. ]?26[45]|10[ -]?bits?|8[ -]?bits?|\d\.\d|5\.1|2\.0|aac\d?|ddp?\d?|"
                   r"flac|opus|ac3|eac3|truehd|dts|hdr\d*|av1|hevc|avc|web[ -]?dl|webrip|bdrip|bluray|"
                   r"multi[ -]?subs?|msubs)\b", " ", core, flags=re.I)
     core = re.sub(r"\s+", " ", core).strip()
 
-    m = re.search(r"\bS(\d{1,2})\s?E(\d{1,4})\s?[-~]\s?E?(\d{1,4})\b", core, re.I)
+    is_file = is_video(name)
+    before, after, season = core, "", None
+    if not _NUMBERED.search(core):
+        core = _BY_X.sub(r"S\1E\2", core)
+    m = _NUMBERED.search(core)
     if m:
-        rel.season, rel.episode_range, rel.is_batch = int(m.group(1)), (int(m.group(2)), int(m.group(3))), True
+        end = _read_episodes(rel, core, m, is_file)
+        before, after = core[:m.start()], core[end:]
     else:
-        m = re.search(r"\bS(\d{1,2})\s?E(\d{1,4})\s?E(\d{1,4})\b", core, re.I)  # double episode "S01E01E02"
-        if m:
-            rel.season, rel.episode_range = int(m.group(1)), (int(m.group(2)), int(m.group(3)))
-    if rel.season is None:
-        m = re.search(r"\bS(\d{1,2})\s?E(\d{1,4})(?:v(\d))?\b", core, re.I)
-        if m:
-            rel.season, rel.episode = int(m.group(1)), int(m.group(2))
-            rel.version = int(m.group(3)) if m.group(3) else None
+        season = _season(core, is_file)
+        if season is None:  # only inside brackets: "[Season 2]", "(Batch S02 S2)"
+            season = _season(" ".join(re.findall(r"[\[(]([^\])]*)[\])]", base)), is_file)
+        # Drop the season words so "Season 2" is not read as episode 2.
+        core = _SEASON.sub(" ", core)
+    if season == SEVERAL:
+        rel.is_batch = True  # "S01-S05": the file inside decides
+    elif rel.season is None and not rel.is_batch:
+        rel.season = season if season is not None else _folder_season(folders)
 
-    season_words = r"\bS(\d{1,2})\b|\bSeason[ .]?(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th) Season\b"
-    multi_season = rel.season is None and re.search(r"\bS\d{1,2}\s?[-~]\s?S\d{1,2}\b", core, re.I)
-    if multi_season:
-        # "S01-S05": several seasons in one pack; no single season, the file inside decides.
-        core = (core[:multi_season.start()] + " " + core[multi_season.end():]).strip()
-        rel.is_batch = True
-    elif rel.season is None:
-        m = re.search(season_words, core, re.I)
-        if m:
-            rel.season = int(next(g for g in m.groups() if g))
-            # Drop the season words so "Season 2" is not read as episode 2.
-            core = (core[:m.start()] + " " + core[m.end():]).strip()
-    if rel.season is None and not multi_season:
-        # Season stated only inside brackets: "[Season 2]", "(Batch S02 S2)".
-        m = re.search(season_words, " ".join(re.findall(r"[\[(]([^\])]*)[\])]", base)), re.I)
-        if m:
-            rel.season = int(next(g for g in m.groups() if g))
-
-    if rel.episode is None and rel.episode_range is None:
-        m = re.search(r"\s-\s(\d{1,4})\s?[-~]\s?(\d{1,4})\b", core)
-        if m and int(m.group(1)) < int(m.group(2)):
-            rel.episode_range, rel.is_batch = (int(m.group(1)), int(m.group(2))), True
-    if rel.episode is None and rel.episode_range is None:
-        m = (re.search(r"\s-\s(\d{1,4})(?:v(\d))?(?=\s|$)", core)
-             or re.search(r"\bE[Pp]?\.?\s?(\d{1,4})(?:v(\d))?\b", core)
-             or re.search(r"\bEpisode\s(\d{1,4})\b", core, re.I))
-        if m:
-            rel.episode = int(m.group(1))
-            if m.lastindex and m.lastindex >= 2 and m.group(2):
-                rel.version = int(m.group(2))
-    if rel.episode is None and rel.episode_range is None:
-        # Bare trailing number: "Show 03". Avoid 4-digit years.
-        m = re.search(r"\s(\d{1,3})(?:v(\d))?\s*$", core)
-        if m:
-            rel.episode = int(m.group(1))
-
+    if not m and season != SEVERAL:
+        _read_number(rel, core if is_file else _PART.sub(" ", core), titles)
     if rel.episode is None and rel.episode_range is None:
         rel.is_batch = rel.is_batch or bool(re.search(r"batch|complete|season|\bS\d{1,2}\b", base, re.I))
-    extra_text = without_titles(core, titles)
-    rel.is_extra = (bool(_EXTRA.search(extra_text)) and rel.episode_range is None) or bool(_SAMPLE.search(name))
+    rel.is_extra = (_is_extra(before, after, titles, rel.season) and rel.episode_range is None) or bool(
+        _SAMPLE.search(without_titles(name, titles)))
     return rel
+
+
+def _read_episodes(rel, core, m, is_file):
+    """Season and episode(s) of "S01E02" and all that belongs to it ("-E03", "E03E04"); where that ends."""
+    rel.season, first, digits = int(m.group(1)), int(m.group(2)), len(m.group(2))
+    rel.version = int(m.group(3)) if m.group(3) else None
+    last, end = first, m.end()
+    while True:
+        more = _AND_EPISODE.match(core, end)
+        if not more:
+            break
+        season, number, joined = more.groups()
+        if season and int(season) != rel.season:
+            rel.season, rel.version, rel.is_batch = None, None, True  # "S01E01-S08E22": a pack of several seasons
+            return more.end()
+        if joined and (not digits <= len(joined) <= digits + 1
+                       or (is_file and int(joined) - first >= MAX_IN_ONE_FILE)):
+            break  # "S02E09-4 Days Out", "S01E05-2009", "S04E03-97 Seconds"
+        if int(number or joined) <= last:
+            break
+        last, end = int(number or joined), more.end()
+        rel.is_batch = rel.is_batch or bool(re.match(r"\s?[-~]", more.group(0)))
+    if last > first:
+        rel.episode_range, rel.version = (first, last), None
+    else:
+        rel.episode = first
+    return end
+
+
+def _season(text, is_file):
+    """The season a name or a folder states; None: none; SEVERAL: more than one ("S01-S05")."""
+    found = {int(next(g for g in m.groups() if g)) for m in _SEASON.finditer(text)}
+    if len(found) > 1 or _SEASONS.search(text) or (not is_file and _SEASONS_IN_PACK.search(text)):
+        return SEVERAL
+    return found.pop() if found else None
+
+
+def _folder_season(folders):
+    """The season of the closest folder that states one: "Show/Season 2/Episode 01.mkv"."""
+    for folder in reversed(folders):
+        folder = folder.replace("_", " ")
+        if re.fullmatch(r"\s*specials?\s*", folder, re.I):
+            return 0
+        season = _season(re.sub(r"\bS(\d{1,2})[ .]?E\d.*", r"S\1", folder, flags=re.I), False)
+        if season is not None:
+            return None if season == SEVERAL else season
+    return None
+
+
+def _read_number(rel, core, titles):
+    """The episode of a name without "S01E02": "Show - 03", "E03", "Episode 3", "Show 03"."""
+    title = _title_pattern(titles[0]) if titles and titles[0] else None
+    if title and title.match(fold(core)):
+        core = title.sub(" ", fold(core), count=1)  # "The 100", "Mob Psycho 100": no episode number
+    m = re.search(r"\s-\s(\d{1,4})\s?[-~]\s?(\d{1,4})\b", core)
+    if m and int(m.group(1)) < int(m.group(2)):
+        rel.episode_range, rel.is_batch = (int(m.group(1)), int(m.group(2))), True
+        return
+    m = (re.search(r"\s-\s(\d{1,4})(?:v(\d))?(?=\s|$)", core)
+         or re.search(r"\bE[Pp]?\.?\s?(\d{1,4})(?:v(\d))?\b", core)
+         or re.search(r"\bEpisode[ .]{1,2}(\d{1,4})()\b", core, re.I)
+         # Bare trailing number: "Show 03". Avoid 4-digit years.
+         or re.search(r"\s(\d{1,3})(?:v\d)?()\s*$", core))
+    if m:
+        rel.episode = int(m.group(1))
+        rel.version = int(m.group(2)) if m.group(2) else None
+
+
+def _is_extra(before, after, titles, season):
+    """Bonus material by its name. before / after: the name around its "S01E02" (all of it is before without one)."""
+    before = _WITH_EXTRAS.sub(" ", without_titles(before, titles))
+    if season == 0:
+        before = re.sub(r"\bspecials?\b", " ", before, flags=re.I)  # what season 0 is made of
+    return bool(_EXTRA.search(_EDITION.sub(" ", before)) or _EXTRA_AFTER.search(without_titles(after, titles)))
 
 
 def matches(rel, number, absolute=None, tvdb=None):
