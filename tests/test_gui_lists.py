@@ -453,3 +453,14 @@ def test_a_saved_season_that_cannot_be_read_costs_only_its_air_date(monkeypatch)
     h.remember_title(media.Title(media_type="tv", tmdb_id=1396, title="BB"))
     h.save_position("tv", 1396, 1, 1, 600, 2800)
     assert len(lists.load("continue").cards) == 1
+
+
+def test_my_torbox_lists_the_whole_account(monkeypatch):
+    class Client:
+        name = "TorBox"
+
+        def torrents(self, limit=100, offset=0):
+            every = [{"id": str(n), "filename": f"Film {n}", "status": "downloaded"} for n in range(230)]
+            return every[offset:offset + limit]
+    monkeypatch.setattr(lists, "_client", lambda: Client())
+    assert len(lists.load("torbox").cards) == 1 + 230   # "Add a magnet" first

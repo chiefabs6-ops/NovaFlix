@@ -393,9 +393,10 @@ def _client():
 
 def _service_torrents(text):
     from resources.lib.debrid import service
+    from resources.lib.debrid.resolver import account_torrents
     client = _client()
     rows = [cards.tile(text(30154), ("magnet",), icon="add_link")]
-    for t in client.torrents():
+    for t in account_torrents(client):
         if t.get("status") == "downloaded":
             rows.append(cards.tile(t.get("filename") or "?", ("grid", f"torbox:{t['id']}"), icon="folder"))
     return Page(text(30011) % service.label(), rows)

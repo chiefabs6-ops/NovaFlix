@@ -225,17 +225,19 @@ class PhoneKeyboard:
         self._reply(request, 200, "text/html", PAGE.replace("MANIFEST_URL", f"/p/{self.code}/manifest.webmanifest"))
 
     def _post(self, request):
-        if not self._allowed(request):
-            self._reply(request, 410, "text/plain", "This page no longer works. Pair your phone again on the TV.")
-            return
         try:
             length = int(request.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 <= length <= MAX_BODY:
+        # Read before any answer: closing a connection with unread data on it can cut the answer off on the phone.
+        body = request.rfile.read(length) if 0 <= length <= MAX_BODY else None
+        if not self._allowed(request):
+            self._reply(request, 410, "text/plain", "This page no longer works. Pair your phone again on the TV.")
+            return
+        if body is None:
             self._reply(request, 413, "text/plain", "Too long.")
             return
-        fields = {k: v[0] for k, v in parse_qs(request.rfile.read(length).decode("utf-8", "replace")).items()}
+        fields = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
         text = clean(fields.get("text", ""))
         search = fields.get("search") == "1"
         if search and not text:
