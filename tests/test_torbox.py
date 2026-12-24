@@ -42,6 +42,7 @@ class FakeTorBox:
         self.finished = finished
         self.create_error = create_error
         self.torrents = {}
+        self.broken = {}  # path -> HTTP status it answers with, e.g. {"/torrents/checkcached": 500}
         self.calls = []
         http.set_transport(self)
 
@@ -54,6 +55,8 @@ class FakeTorBox:
         def ok(data):
             return 200, {}, json.dumps({"success": True, "detail": "ok", "data": data}).encode()
 
+        if path in self.broken:
+            return self.broken[path], {}, json.dumps({"success": False, "error": None, "detail": "no"}).encode()
         if path == "/torrents/checkcached":
             hashes = query.split("hash=")[1].split("&")[0].split("%2C")
             return ok({h: {"name": "x", "size": 1, "hash": h, "files": [{"id": 0, "name": f"x/{FILE_NAME}"}]}
@@ -76,8 +79,13 @@ class FakeTorBox:
                 if self.unlisted > 0:
                     self.unlisted -= 1
                     return 404, {}, json.dumps({"success": False, "error": None, "detail": "not found"}).encode()
-                return ok(self.torrents[int(query.split("id=")[1].split("&")[0])])
-            return ok(list(self.torrents.values()))
+                found = self.torrents.get(int(query.split("id=")[1].split("&")[0]))
+                if found is None:
+                    return 404, {}, json.dumps({"success": False, "error": None, "detail": "not found"}).encode()
+                return ok(found)
+            asked = dict(part.split("=") for part in query.split("&"))
+            first = int(asked.get("offset", 0))
+            return ok(list(self.torrents.values())[first:first + int(asked["limit"])])
         if path == "/torrents/requestdl":
             assert f"token={KEY}" in query and "file_id=1" in query
             return ok(None if self.empty_link else STREAM)

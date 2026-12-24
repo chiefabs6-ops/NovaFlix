@@ -21,7 +21,9 @@ class AddedTorrents:
             conn.close()
 
     def remember(self, torrent_id, info_hash):
-        self._run("INSERT OR REPLACE INTO added_torrents (rd_torrent_id, info_hash, added_at, keep) VALUES (?, ?, ?, 0)",
+        # The same torrent again: the owner's choice to keep it stays.
+        self._run("INSERT INTO added_torrents (rd_torrent_id, info_hash, added_at, keep) VALUES (?, ?, ?, 0) "
+                  "ON CONFLICT(rd_torrent_id) DO UPDATE SET info_hash = excluded.info_hash, added_at = excluded.added_at",
                   (str(torrent_id), info_hash, time.time()))
 
     def is_ours(self, torrent_id):

@@ -28,6 +28,7 @@ def _broken(rd, status):
     return BadSource(f"{_svc(rd)} {_BROKEN_TEXT.get(status, 'cannot use this torrent')}")
 CONVERSION_TIMEOUT_S = 30
 CONVERSION_POLL_S = 2
+ACCOUNT_PAGE, ACCOUNT_PAGES = 100, 20   # torrents per request, and at most this many requests
 NOT_LISTED_S = 10   # TorBox answers 404 for a torrent it created a moment ago (stick 2026-11-07); wait this long
 
 _sleep = time.sleep
@@ -48,10 +49,13 @@ def _blocked(exc):
 
 
 class NotReady(errors.NovaFlixError):
-    def __init__(self, torrent_id, info):
+    """TorBox has to download it first. file_id: the file to play once it has."""
+
+    def __init__(self, torrent_id, info, file_id=None):
         super().__init__("not downloaded yet")
         self.torrent_id = torrent_id
         self.info = info
+        self.file_id = file_id
 
 
 class AmbiguousFile(errors.NovaFlixError):
@@ -68,7 +72,8 @@ def _basename(path):
 
 
 def pick_file(files, candidate, wanted):
-    """RD file id for the episode, or raise AmbiguousFile/BadSource."""
+    """File id for the episode, or raise AmbiguousFile/BadSource. Never a guess by Torrentio's file index: the order
+    of TorBox's ids (they start at 0) is not documented, and the next file would play."""
     titles = getattr(wanted, "titles", None) if wanted is not None else None
     videos = [f for f in files if matcher.is_video(f.get("path", "")) and not matcher.parse(f["path"], titles).is_extra]
     if not videos:
@@ -86,11 +91,6 @@ def pick_file(files, candidate, wanted):
             if matcher.matches(matcher.parse(f["path"], titles), wanted.number, wanted.absolute, wanted.tvdb)]
     if len(hits) == 1:
         return hits[0]["id"]
-    if candidate.file_idx is not None:
-        # Torrentio's fileIdx is the 0-based torrent order; RD ids are 1-based in the same order (unverified).
-        guess = [f for f in videos if f["id"] == candidate.file_idx + 1]
-        if len(guess) == 1 and not hits:
-            return guess[0]["id"]
     raise AmbiguousFile(None, [(f["id"], f["path"].lstrip("/")) for f in (hits or videos)])
 
 
@@ -151,11 +151,18 @@ def _wait_for_files(rd, torrent_id):
         _sleep(CONVERSION_POLL_S)
 
 
-def _existing(rd, info_hash):
-    for t in rd.torrents():
-        if (t.get("hash") or "").lower() == info_hash and t.get("status") not in BROKEN:
-            return t["id"]
-    return None
+def account_torrents(rd):
+    """Every torrent of the account, one page after the other. One missed here would be added again, and taken for
+    NovaFlix's own."""
+    seen = set()
+    for page in range(ACCOUNT_PAGES):
+        found = rd.torrents(limit=ACCOUNT_PAGE, offset=page * ACCOUNT_PAGE)
+        new = [t for t in found if t["id"] not in seen]  # one added meanwhile moves the others a place on
+        yield from new
+        seen.update(t["id"] for t in new)
+        if len(found) < ACCOUNT_PAGE or not new:
+            return
+    log.warning(f"{_svc(rd)} account has more than {ACCOUNT_PAGE * ACCOUNT_PAGES} torrents; the rest is not read")
 
 
 class Resolver:
@@ -164,23 +171,46 @@ class Resolver:
         self.rd = rd
         self.added = added_store
         self.torrent_id = None  # the torrent used by the last resolve (hash sources)
+        self._just_added = None  # the torrent this resolver put into the account itself
 
-    def _discard(self, torrent_id):
-        if torrent_id and self.added.is_ours(torrent_id):
+    def _discard(self, torrent_id, kept_too=False):
+        """Remove a torrent NovaFlix added. One the owner chose to keep goes only when they say so (kept_too)."""
+        if torrent_id and self.added.is_ours(torrent_id) and (kept_too or not self.added.is_kept(torrent_id)):
             try:
                 self.rd.delete_torrent(torrent_id)
             except errors.NovaFlixError as exc:
                 log.warning(f"could not remove torrent: {exc}")
+                if getattr(exc, "status", None) != 404:
+                    return  # still there: it stays NovaFlix's own, so it can be removed after playing
             self.added.forget(torrent_id)
+
+    def _in_account(self, info_hash):
+        """(id of the account's working torrent with this hash or None, whether one added now is NovaFlix's own).
+        It is not when the owner already had that hash, even as a torrent that failed: TorBox can answer with the
+        one it has."""
+        ours, count = True, 0
+        for t in account_torrents(self.rd):
+            count += 1
+            if (t.get("hash") or "").lower() != info_hash:
+                continue
+            if t.get("status") not in BROKEN:
+                return t["id"], False
+            ours = ours and self.added.is_ours(t["id"])
+        return None, ours and count < ACCOUNT_PAGE * ACCOUNT_PAGES
 
     def resolve(self, candidate, wanted, chosen_file_id=None, torrent_id=None):
         """Stream URL for the candidate. May raise NotReady, AmbiguousFile, BadSource."""
         if candidate.origin == "rdcloud":
-            info = self.rd.torrent_info(candidate.rd_torrent_id)
+            try:
+                info = self.rd.torrent_info(candidate.rd_torrent_id)
+            except errors.HttpError as exc:
+                if exc.status == 404:
+                    raise BadSource(f"{_svc(self.rd)} no longer has this torrent") from None
+                raise
             return unrestrict(self.rd, link_for_file(info, candidate.rd_file_id))
 
         if not torrent_id:
-            torrent_id = _existing(self.rd, candidate.info_hash)
+            torrent_id, ours = self._in_account(candidate.info_hash)
         if not torrent_id:
             try:
                 torrent_id = self.rd.add_magnet(f"magnet:?xt=urn:btih:{candidate.info_hash}")
@@ -190,13 +220,16 @@ class Resolver:
                 raise
             if not torrent_id:
                 raise BadSource(f"{_svc(self.rd)} did not accept the torrent")
-            self.added.remember(torrent_id, candidate.info_hash)
+            if ours:
+                self.added.remember(torrent_id, candidate.info_hash)
+                self._just_added = torrent_id
         self.torrent_id = torrent_id
         try:
             info = _wait_for_files(self.rd, torrent_id)
             if info.get("status") == "waiting_files_selection":
                 try:
-                    file_id = chosen_file_id or pick_file(info.get("files") or [], candidate, wanted)
+                    file_id = (chosen_file_id if chosen_file_id is not None  # TorBox's first file is number 0
+                               else pick_file(info.get("files") or [], candidate, wanted))
                 except AmbiguousFile as exc:
                     exc.torrent_id = torrent_id
                     raise
@@ -208,15 +241,21 @@ class Resolver:
                     raise
                 info = self.rd.torrent_info(torrent_id)
             else:
-                file_id = chosen_file_id or self._file_in_existing(info, candidate, wanted)
+                file_id = (chosen_file_id if chosen_file_id is not None
+                           else self._file_in_existing(info, candidate, wanted))
             status = info.get("status")
             if status in BROKEN:
                 raise _broken(self.rd, status)
             if status != READY:
-                raise NotReady(torrent_id, info)
+                raise NotReady(torrent_id, info, file_id)
             return unrestrict(self.rd, link_for_file(info, file_id))
+        except (NotReady, AmbiguousFile):
+            raise  # the owner is asked first
         except BadSource:
             self._discard(torrent_id)
+            raise
+        except Exception:
+            self.give_up(torrent_id)  # TorBox did not answer: what was added for this source is not left behind
             raise
 
     def _file_in_existing(self, info, candidate, wanted):
@@ -236,12 +275,26 @@ class Resolver:
             raise _broken(self.rd, status)
         return status, info.get("progress") or 0, info.get("speed"), info.get("seeders"), info
 
-    def finish(self, torrent_id, candidate, wanted, info):
-        file_id = self._file_in_existing(info, candidate, wanted)
-        return unrestrict(self.rd, link_for_file(info, file_id))
+    def finish(self, torrent_id, candidate, wanted, info, file_id=None):
+        """The stream of a torrent that has just finished downloading. file_id: the file found, or chosen by the
+        owner, before the download."""
+        try:
+            if file_id is None or all(f.get("id") != file_id for f in info.get("files") or []):
+                file_id = self._file_in_existing(info, candidate, wanted)
+            return unrestrict(self.rd, link_for_file(info, file_id))
+        except BadSource:
+            self._discard(torrent_id)
+            raise
+
+    def give_up(self, torrent_id):
+        """This source is not used after all (No to the download, Back out of the file choice, no answer from the
+        service): a torrent added for it a moment ago goes, one that was there before stays."""
+        if torrent_id and str(torrent_id) == str(self._just_added):
+            self._discard(torrent_id)
 
     def remove(self, torrent_id):
-        self._discard(torrent_id)
+        """The owner pressed Remove."""
+        self._discard(torrent_id, kept_too=True)
 
     def keep(self, torrent_id):
         self.added.keep(torrent_id)

@@ -8,8 +8,9 @@ import re
 
 import xbmc
 
-from resources.lib import media, router
+from resources.lib import errors, media, router
 from resources.lib.debrid import service
+from resources.lib.debrid.resolver import account_torrents
 from resources.lib.kodi import log, paths, ui
 from resources.lib.sources import discovery, precheck, quality, ranking
 from resources.lib.views import play
@@ -114,13 +115,19 @@ def _fits(c, cap_gb):
     return not cap_gb or not c.size_bytes or c.size_bytes <= cap_gb * 1e9
 
 
-def best_and_groups(listed, sort, tier, cap_gb=0):
+def _can_be_best(c, status, cap_gb):
+    """Up next plays the best pick by itself: never a cinema recording, spam or a release of another year."""
+    return _ready(c, status) and _fits(c, cap_gb) and not (c.quality and c.quality.suspect)
+
+
+def best_and_groups(listed, sort, tier, cap_gb=0, checked=True):
     """Board 3: on the All tab in Best order, the first ready source on top as the best pick, then the rest
     grouped by quality (4K, 1080p, ...) with a heading on each group's first row. (rows, extras per row).
-    cap_gb: a ready source larger than this is never the best pick (still listed); 0 = no limit."""
+    cap_gb: a ready source larger than this is never the best pick (still listed); 0 = no limit.
+    checked: False when TorBox could not say which are ready: then nothing is the best pick."""
     if sort != ranking.BEST or tier != ALL_TIERS:
         return listed, [{"details": _row_details(c, resolution=True)} for c, _ in listed]
-    best = next((i for i, (c, status) in enumerate(listed) if _ready(c, status) and _fits(c, cap_gb)), None)
+    best = next((i for i, (c, status) in enumerate(listed) if checked and _can_be_best(c, status, cap_gb)), None)
     rest = [pair for i, pair in enumerate(listed) if i != best]
     rest.sort(key=lambda pair: GROUP_ORDER.index(_tier(pair[0])))
     rows, extras = [], []
@@ -142,55 +149,72 @@ def best_and_groups(listed, sort, tier, cap_gb=0):
     return rows, extras
 
 
-def _arrange(shown, cache, ready_first=True):
+def _arrange(shown, cache, ready_first=True, list_unchecked=False):
     """(playable, unchecked, blocked) — playable keeps ranking order, ready before download
-    unless the owner picked another order."""
+    unless the owner picked another order. list_unchecked: the unchecked ones are among the playable too, last."""
     playable, unchecked, blocked = [], [], []
     for c in shown:
         status = precheck.cached_status(cache, c)
-        if status in precheck.PLAYABLE:
-            playable.append((c, status))
-        elif status == precheck.BLOCKED:
+        if status == precheck.BLOCKED:
             blocked.append((c, status))
-        else:
+            continue
+        if status not in precheck.PLAYABLE:
             unchecked.append((c, status))
+            if not list_unchecked:
+                continue
+        playable.append((c, status))
     if ready_first:
-        playable.sort(key=lambda pair: _STATUS_ORDER[pair[1]])
+        playable.sort(key=lambda pair: _STATUS_ORDER.get(pair[1], len(_STATUS_ORDER)))
     return playable, unchecked, blocked
 
 
 class _OpenWindow:
     """The finding-sources window while it is open: it closes once the source list is up in front of it (no press can
-    fall through between the two), and before any message."""
+    fall through between the two), and before any message. Whoever closes it, it closes once."""
 
-    def __init__(self, progress):
+    def __init__(self, progress=None):
         self.progress = progress
+        self._closed = None
 
     def close(self):
         if self.progress is not None:
-            self.progress.close()
-            self.progress = None
+            self._closed, self.progress = self.progress, None
+            self._closed.close()
 
-    def take(self):
-        progress, self.progress = self.progress, None
-        return progress
+    @property
+    def pressed_cancel(self):
+        """Asked by the source list right after it closed this window."""
+        return self._closed is not None and self._closed.pressed_cancel
 
 
 def _precheck(rd, shown, wanted, cache, needed, heading, window):
     """The TorBox cache check, as a step of the finding-sources window (board 7): the window of the search
-    before it, else one of its own. The window stays open. False when the owner cancelled."""
+    before it, else one of its own. The window stays open. False when the owner cancelled. When TorBox cannot check
+    them the owner is told, and the sources are listed as "Not checked"."""
     if window.progress is None:  # no search before it: a window of its own, in the same step look
         window.progress = ui.Progress(heading.replace(" — ", " · "), ui.string(30195) % service.label(), steps=True)
     progress = window.progress
     progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
     pressed_during_search = progress.found_early()  # that press ended the search, not this check
-    precheck.run(rd, shown, wanted, cache, needed=needed,
-                 cancelled=lambda: progress.cancelled() or (progress.found_early() and not pressed_during_search),
-                 on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
+    checked = True
+    try:
+        precheck.run(rd, shown, wanted, cache, needed=needed,
+                     cancelled=lambda: progress.cancelled() or (progress.found_early() and not pressed_during_search),
+                     on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
+    except errors.AuthError:
+        raise  # the API key was rejected: router.report_error says so
+    except errors.NovaFlixError as exc:
+        log.warning(f"cache check failed: {exc}")
+        checked = False
     ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
-    progress.step("cache", ui.string(30555) % service.label(), "done", ui.string(30557) % ready)
+    progress.step("cache", ui.string(30555) % service.label(), "done",
+                  ui.string(30557) % ready if checked else ui.string(30560))
     progress.set_found(ready, len(shown))
-    return not progress.cancelled()
+    if progress.cancelled():
+        return False
+    if not checked:
+        ui.notify("NovaFlix", ui.string(30576), error=True)
+    return True
 
 
 def _to_ask(shown, cache, asked):
@@ -237,9 +261,9 @@ def _report(outcomes):
 
 
 def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
-                note=None, row_note=None, language_tabs=None, progress=None, auto=False):
-    """_pick_source with its window: progress is the finding-sources window, still open."""
-    window = _OpenWindow(progress)
+                note=None, row_note=None, language_tabs=None, window=None, auto=False):
+    """_pick_source with its window: the finding-sources window (_OpenWindow), still open after a search."""
+    window = window or _OpenWindow()
     try:
         return _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution,
                             heading_base, play_fn, note, row_note, language_tabs, window, auto)
@@ -250,7 +274,7 @@ def pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, 
 def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group, last_resolution, heading_base, play_fn,
                  note, row_note, language_tabs, window, auto):
     """The source list (DEC-004, DEC-021..025, DEC-053) until the owner plays one or leaves.
-    play_fn(rd, picked) -> play.PLAYED | play.BACK | play.STOP. `note` is added to the heading
+    play_fn(rd, picked, language tab or None) -> play.PLAYED | play.BACK | play.STOP. `note` is added to the heading
     (e.g. how many other-language releases were hidden). language_tabs: {language: candidates}
     (sources/language.py); the languages never mix, `candidates` is then unused. True when something plays."""
     needed, show_blocked = 2, False  # DEC-053: check until 2 playable
@@ -304,18 +328,22 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
                 if not _precheck(rd, result.shown, wanted, cache, needed, heading_base, window):  # DEC-053
                     return False
                 asked |= new
-            playable, unchecked, blocked = _arrange(result.shown, cache, ready_first=sort == ranking.BEST)
+            all_at_once = hasattr(rd, "cached")  # TorBox: one left unchecked means that the check failed
+            playable, unchecked, blocked = _arrange(result.shown, cache, ready_first=sort == ranking.BEST,
+                                                    list_unchecked=all_at_once)
+            checked = not (all_at_once and unchecked)
+            ready = sum(1 for c, status in playable if _ready(c, status))
             listed = playable + (blocked if show_blocked else [])
         else:
             listed = [(c, None) for c in result.shown]
-            unchecked, blocked = [], []
+            unchecked, blocked, ready, checked = [], [], None, True
         counts = ranking.tier_counts(c for c, _ in listed)
         if tier not in counts:
             tier = ALL_TIERS  # nothing of that quality left (e.g. blocked ones hidden again)
         if tier != ALL_TIERS:
             heading += " · " + ui.string(TIER_STRINGS[tier])
             listed = [(c, status) for c, status in listed if c.quality.tier == tier]
-        listed, extras = best_and_groups(listed, sort, tier, cap_gb)
+        listed, extras = best_and_groups(listed, sort, tier, cap_gb, checked)
         rows = [(c.file_name or c.release_name, details_line(c, status, row_note)) for c, status in listed]
         # Quality tabs: one row on top, only when the sources are of more than one quality.
         top = [("languages", _languages_label(lang, lang_counts))] if lang_row else []
@@ -335,7 +363,7 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
             return False
         if not listed:
             heading = f"{heading_base} · {ui.string(30199)}"
-        _drawer_header(len(listed), len(playable) if rd is not None else None, sort, heading[len(heading_base):])
+        _drawer_header(len(listed), ready, sort, heading[len(heading_base):])
         tabs = [_language_chips(lang, lang_counts) if kind == "languages" else _tier_chips(tier, counts)
                 for kind, _ in top]
         ui.set_window_property("novaflix.source_tabs", json.dumps([{k: t[k] for k in ("title", "chips", "open", "wide")}
@@ -347,7 +375,8 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
         else:
             choice = ui.select_details(heading, [(label, "") for _, label in top] + rows
                                        + [(label, "") for _, label in actions], focus=len(top) if rows else 0,
-                                       extras=[{}] * len(top) + extras + [{}] * len(actions), behind=window.take())
+                                       extras=[{}] * len(top) + extras + [{}] * len(actions),
+                                       behind=window if window.progress is not None else None)
         auto = False  # only once: after a failed play or Back the list shows as usual
         if choice < 0:
             if tier != ALL_TIERS:
@@ -393,7 +422,7 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
         rd = _connected_client(request)
         if rd is None:
             return False
-        outcome = play_fn(rd, picked)
+        outcome = play_fn(rd, picked, lang)
         if outcome == play.PLAYED:
             return True
         if outcome == play.STOP:
@@ -489,7 +518,7 @@ def cloud(request):
     if client is None:
         return
     ui.add_item(request.handle, ui.string(30154), router.build_url("rd/add_magnet"), is_folder=False)
-    for t in client.torrents():
+    for t in account_torrents(client):
         if t.get("status") != "downloaded":
             continue
         label = t.get("filename") or "?"
