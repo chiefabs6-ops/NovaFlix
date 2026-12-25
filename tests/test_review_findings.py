@@ -361,3 +361,49 @@ def test_a_guess_that_torrentio_confirms_is_certain(listed_file, match):
                       match="best_guess", rd_torrent_id="1", rd_file_id=1)
     ranking.dedupe([guess, Candidate("torrentio", "Pack", info_hash=HASH, file_name=listed_file)])
     assert guess.match == match
+
+
+# -- seen in a real Kodi 21.3 (2026-12-25) -------------------------------------------------------------------------------------
+
+def test_show_whats_found_gets_the_focus_once_kodi_has_drawn_it(monkeypatch):
+    """A button that has just appeared cannot take focus before Kodi's next frame: nothing had the focus, OK did nothing."""
+    from resources.lib.gui import dialogs
+    progress = dialogs.Progress("Dune", "Finding sources", steps=True)
+    window, drawn, asked = progress._window, [False], []
+
+    def frame(self, timeout=0):
+        drawn[0] = bool(window.properties.get("found_label"))
+        return False
+
+    def focus(control_id):
+        asked.append(control_id)
+        window.focus_id = control_id if control_id != ids.PROGRESS_FOUND or drawn[0] else None
+    monkeypatch.setattr(xbmc.Monitor, "waitForAbort", frame)
+    monkeypatch.setattr(window, "setFocusId", focus)
+    progress.set_found(0, 25)
+    assert window.getFocusId() == ids.PROGRESS_FOUND
+    progress.set_found(0, 90)       # more found: the focus is the owner's now
+    assert asked == [ids.PROGRESS_FOUND]
+
+
+@pytest.mark.parametrize("playing,stays", [(True, True), (False, False)], ids=["Back in the video", "video over"])
+def test_a_double_back_out_of_a_video_keeps_novaflix_open(app, monkeypatch, playing, stays):
+    xbmc.cond_visibility["Player.HasVideo"] = playing   # the service stops it a moment after the first Back
+    app.window.onInit()                                 # Home is back on screen
+    app.window.onAction(BACK)
+    assert app.closed is not stays
+
+
+def test_torbox_is_asked_once_for_all_language_tabs(monkeypatch):
+    import xbmcaddon
+    import test_torbox
+    import test_watch
+    from resources.lib import router
+    xbmcaddon.settings.update(torbox_api_key=test_torbox.KEY, tmdb_token=test_watch.TOKEN, torrentio_enabled=True)
+    net = test_watch.Net(test_torbox.FakeTorBox(cached=(EN, PL)), [
+        test_watch.stream(EN, "Dune.2021.2160p.WEB-DL.x265-GRP", "Dune.2021.2160p.mkv"),
+        test_watch.stream(PL, "Dune.2021.Lektor.PL.1080p.WEB-DL", "Dune.2021.PL.1080p.mkv")])
+    xbmcgui.select_answers.extend([0, -1, -1])          # the Polish tab, back, leave
+    router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
+    assert [h.split(" · ")[1] for h, _ in xbmcgui.select_calls] == ["English", "Polish", "English"]
+    assert net.count("checkcached") == 1 and len(xbmcgui.progress_dialogs) == 1

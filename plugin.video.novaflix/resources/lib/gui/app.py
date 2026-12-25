@@ -358,6 +358,7 @@ class App:
 
     def on_init(self):
         if self._started:  # Kodi calls onInit again after the title page or fullscreen video
+            ui.left_a_video()
             if self.view in ("grid", "related", "search"):
                 self.focus_view()
             key = actions.take_open_show()  # End episode pressed during the video

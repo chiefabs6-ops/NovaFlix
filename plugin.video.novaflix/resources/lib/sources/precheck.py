@@ -86,8 +86,8 @@ def _check_one(rd, candidate, wanted, existing_hashes):
 def run_cache_lookup(client, candidates, wanted, cache):
     """TorBox: one free checkcached call for every source; nothing is added (DEC-054). Raises when TorBox could not
     be asked."""
-    hashes = [c.info_hash for c in candidates if c.origin != "rdcloud" and c.info_hash
-              and cached_status(cache, c) is None]
+    hashes = list(dict.fromkeys(c.info_hash for c in candidates if c.origin != "rdcloud" and c.info_hash
+                                and cached_status(cache, c) is None))
     if not hashes:
         return {}
     cached = client.cached(hashes)

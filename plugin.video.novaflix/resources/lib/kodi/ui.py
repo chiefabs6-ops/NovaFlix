@@ -167,7 +167,7 @@ class _KodiProgress:
         """The Kodi dialog shows the step being worked on as its message."""
         self._dialog.update(0, f"{name} · {result}")
 
-    def set_found(self, ready, found):
+    def set_found(self, ready, found, focus=True):
         pass
 
     def update(self, percent, message, stats=None):
@@ -362,6 +362,13 @@ def _held_for():
     except ValueError:
         return 0
     return left if 0 < left <= OPENING_S else 0
+
+
+def left_a_video():
+    """A page is back on screen (its onInit). With the video still there the owner has just pressed Back in it, and the
+    service stops it in a moment: a second quick Back is not for the page (on Home it closed NovaFlix)."""
+    if xbmc.getCondVisibility("Player.HasVideo"):
+        hold_back(AFTER_POPUP_S)
 
 
 def back_is_held():

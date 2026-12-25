@@ -190,10 +190,11 @@ class _OpenWindow:
         return self._closed is not None and self._closed.pressed_cancel
 
 
-def _precheck(rd, shown, wanted, cache, needed, heading, window):
+def _precheck(rd, shown, wanted, cache, needed, heading, window, other_tabs=()):
     """The TorBox cache check, as a step of the finding-sources window (board 7): the window of the search
     before it, else one of its own. The window stays open. False when the owner cancelled. When TorBox cannot check
-    them the owner is told, and the sources are listed as "Not checked"."""
+    them the owner is told, and the sources are listed as "Not checked". other_tabs: the sources of the other language
+    tabs, asked about in the same go, so that opening those needs no window."""
     if window.progress is None:  # no search before it: a window of its own, in the same step look
         window.progress = ui.Progress(heading.replace(" — ", " · "), ui.string(30195) % service.label(), steps=True)
     progress = window.progress
@@ -201,7 +202,7 @@ def _precheck(rd, shown, wanted, cache, needed, heading, window):
     pressed_during_search = progress.found_early()  # that press ended the search, not this check
     checked = True
     try:
-        precheck.run(rd, shown, wanted, cache, needed=needed,
+        precheck.run(rd, shown + list(other_tabs), wanted, cache, needed=needed,
                      cancelled=lambda: progress.cancelled() or (progress.found_early() and not pressed_during_search),
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
     except errors.AuthError:
@@ -212,7 +213,7 @@ def _precheck(rd, shown, wanted, cache, needed, heading, window):
     ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
     progress.step("cache", ui.string(30555) % service.label(), "done",
                   ui.string(30557) % ready if checked else ui.string(30560))
-    progress.set_found(ready, len(shown))
+    progress.set_found(ready, len(shown), False)  # the source list is next: no focus to move
     if progress.cancelled():
         return False
     if not checked:
@@ -287,6 +288,7 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
     cap_gb = auto_pick_cap_gb(ui.addon().getSettingInt("auto_pick_max_gb"))
     cache = Cache(paths.profile_dir())
     asked = set()  # hashes TorBox was asked about: another tab or order of the same sources opens no window
+    others = []    # the sources of the other language tabs
 
     def build(found):
         return ranking.build(found, filters, dub_only, last_group, last_resolution,
@@ -306,7 +308,9 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
     while True:
         if lang is not None:
             candidates = language_tabs[lang]
-            lang_counts = {t: len(build(found).shown) for t, found in language_tabs.items()}
+            in_tabs = {t: build(found).shown for t, found in language_tabs.items()}
+            lang_counts = {t: len(found) for t, found in in_tabs.items()}
+            others = [c for t, found in in_tabs.items() if t != lang for c in found]
         result = build(candidates)
         if not result.shown:
             window.close()  # nothing to check in it: the finding-sources window goes before any message
@@ -332,9 +336,9 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
         if result.hidden_by_filters > result.hidden_cam:
             heading += " · " + ui.string(30152) % (result.hidden_by_filters - result.hidden_cam)
         if rd is not None:
-            new = _to_ask(result.shown, cache, asked)
+            new = _to_ask(result.shown + others, cache, asked)
             if new or window.progress is not None:
-                if not _precheck(rd, result.shown, wanted, cache, needed, heading_base, window):  # DEC-053
+                if not _precheck(rd, result.shown, wanted, cache, needed, heading_base, window, others):  # DEC-053
                     return False
                 asked |= new
             all_at_once = hasattr(rd, "cached")  # TorBox: one left unchecked means that the check failed

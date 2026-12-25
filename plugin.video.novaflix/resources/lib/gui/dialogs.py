@@ -7,7 +7,7 @@ import json
 import xbmc
 import xbmcgui
 
-from resources.lib.gui import cards, ids, items
+from resources.lib.gui import cards, fill, ids, items
 from resources.lib.kodi import ui
 
 
@@ -314,8 +314,9 @@ class Progress:
         done = sum(1 for i in range(len(self._steps)) if w.getProperty(f"step{i}_state") == "done")
         w.getControl(ids.PROGRESS_BAR).setPercent(int(100 * done / max(len(self._steps), 1)))
 
-    def set_found(self, ready, found):
-        """The "Show what's found" button: how many are ready (when known), else how many were found."""
+    def set_found(self, ready, found, focus=True):
+        """The "Show what's found" button: how many are ready (when known), else how many were found. focus: it takes
+        the focus when it appears (not when the window is about to close)."""
         if ready:
             label = ui.string(30552) % ready
         elif found:
@@ -324,8 +325,18 @@ class Progress:
             label = ""
         first = label and not self._window.getProperty("found_label")
         self._window.setProperty("found_label", label)
-        if first:
-            self._window.setFocusId(ids.PROGRESS_FOUND)  # the quick way on is the one to press
+        if first and focus:
+            self._focus_found()  # the quick way on is the one to press
+
+    def _focus_found(self):
+        """Kodi gives focus to a button that has just appeared only after its next frame. Asked sooner it refuses, and
+        nothing has the focus any more: OK then did nothing (seen in Kodi 21.3, 2026-12-25)."""
+        for _ in range(5):
+            self._monitor.waitForAbort(0.05)
+            self._window.setFocusId(ids.PROGRESS_FOUND)
+            self._monitor.waitForAbort(0.05)
+            if fill.focus_id(self._window) == ids.PROGRESS_FOUND:
+                return
 
     def update(self, percent, message, stats=None):
         """stats: optional strings speed, seeders, size, left (a missing one hides)."""

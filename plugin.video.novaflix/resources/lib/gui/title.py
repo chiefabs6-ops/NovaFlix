@@ -132,6 +132,7 @@ class TitlePage:
 
     def on_init(self):
         if self._started:  # Kodi calls onInit again when fullscreen video closes
+            ui.left_a_video()
             key = actions.take_open_show()  # End episode: this page, or another title's
             if key and key != self.ident:
                 self.result = ("title",) + key
