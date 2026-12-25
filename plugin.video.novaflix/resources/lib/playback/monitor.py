@@ -376,6 +376,7 @@ class PlaybackMonitor(xbmc.Player):
         elif getattr(session, "seen_fullscreen", False):
             log.info("video left with Back: stopping it")
             session.seen_fullscreen = False
+            ui.hold_back(ui.AFTER_POPUP_S)  # a second quick Back was for the video too, not for the page behind it
             self.stop()
             return
         if session.is_file:

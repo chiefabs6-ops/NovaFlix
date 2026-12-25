@@ -241,6 +241,7 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
         super().__init__(*args, **kwargs)
         self.cancelled = False
         self.found_early = False
+        self.moved = False  # an arrow key was pressed
 
     def onInit(self):
         self.setFocusId(ids.PROGRESS_CANCEL)
@@ -254,6 +255,8 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
     def onAction(self, action):
         if action.getId() in ids.ACTION_BACK:
             self.cancelled = True
+        elif action.getId() in ids.ACTION_MOVES:
+            self.moved = True
 
 
 class Progress:
@@ -330,12 +333,15 @@ class Progress:
 
     def _focus_found(self):
         """Kodi gives focus to a button that has just appeared only after its next frame. Asked sooner it refuses, and
-        nothing has the focus any more: OK then did nothing (seen in Kodi 21.3, 2026-12-25)."""
+        nothing has the focus any more: OK then did nothing (seen in Kodi 21.3, 2026-12-25). Once the owner has moved
+        the focus, or cancelled, it is not taken back."""
+        w = self._window
+        self._monitor.waitForAbort(0.05)
+        w.moved = False
         for _ in range(5):
-            self._monitor.waitForAbort(0.05)
-            self._window.setFocusId(ids.PROGRESS_FOUND)
-            self._monitor.waitForAbort(0.05)
-            if fill.focus_id(self._window) == ids.PROGRESS_FOUND:
+            w.setFocusId(ids.PROGRESS_FOUND)
+            self._monitor.waitForAbort(0.1)
+            if w.moved or w.cancelled or fill.focus_id(w) == ids.PROGRESS_FOUND:
                 return
 
     def update(self, percent, message, stats=None):

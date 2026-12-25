@@ -18,6 +18,7 @@ PLAYABLE = (READY, DOWNLOAD)
 TTL = {BLOCKED: 30 * 24 * 3600, READY: 3600, DOWNLOAD: 3600}
 FILE_LIST_WAIT_S = 5
 CONCURRENCY = 4
+ASK_AT_ONCE = 50   # hashes in one TorBox question
 
 _sleep = time.sleep
 _clock = time.monotonic
@@ -84,16 +85,19 @@ def _check_one(rd, candidate, wanted, existing_hashes):
 
 
 def run_cache_lookup(client, candidates, wanted, cache):
-    """TorBox: one free checkcached call for every source; nothing is added (DEC-054). Raises when TorBox could not
-    be asked."""
+    """TorBox: free checkcached calls for every source; nothing is added (DEC-054). Raises when TorBox could not be
+    asked; what it answered before that is kept."""
     hashes = list(dict.fromkeys(c.info_hash for c in candidates if c.origin != "rdcloud" and c.info_hash
                                 and cached_status(cache, c) is None))
     if not hashes:
         return {}
-    cached = client.cached(hashes)
-    results = {h: (READY if h in cached else DOWNLOAD) for h in hashes}
-    for h, status in results.items():
-        cache.set(cache_key(h), status, TTL[status])
+    results = {}
+    for start in range(0, len(hashes), ASK_AT_ONCE):
+        batch = hashes[start:start + ASK_AT_ONCE]
+        cached = client.cached(batch)
+        for h in batch:
+            results[h] = READY if h in cached else DOWNLOAD
+            cache.set(cache_key(h), results[h], TTL[results[h]])
     log.info(f"cache lookup: {len(hashes)} checked, {sum(s == READY for s in results.values())} cached")
     return results
 

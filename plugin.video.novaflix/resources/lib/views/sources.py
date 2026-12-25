@@ -209,7 +209,7 @@ def _precheck(rd, shown, wanted, cache, needed, heading, window, other_tabs=()):
         raise  # the API key was rejected: router.report_error says so
     except errors.NovaFlixError as exc:
         log.warning(f"cache check failed: {exc}")
-        checked = False
+        checked = not _to_ask(shown, cache, ())  # the other tabs' sources only: this list has its answers
     ready = sum(1 for c in shown if _ready(c, precheck.cached_status(cache, c)))
     progress.step("cache", ui.string(30555) % service.label(), "done",
                   ui.string(30557) % ready if checked else ui.string(30560))
@@ -336,11 +336,13 @@ def _pick_source(request, rd, wanted, candidates, filters, dub_only, last_group,
         if result.hidden_by_filters > result.hidden_cam:
             heading += " · " + ui.string(30152) % (result.hidden_by_filters - result.hidden_cam)
         if rd is not None:
-            new = _to_ask(result.shown + others, cache, asked)
+            new = _to_ask(result.shown, cache, asked)
             if new or window.progress is not None:
+                also = _to_ask(others, cache, asked)
                 if not _precheck(rd, result.shown, wanted, cache, needed, heading_base, window, others):  # DEC-053
                     return False
                 asked |= new
+                asked |= also - _to_ask(others, cache, asked)  # those without an answer: again when their tab opens
             all_at_once = hasattr(rd, "cached")  # TorBox: one left unchecked means that the check failed
             playable, unchecked, blocked = _arrange(result.shown, cache, ready_first=sort == ranking.BEST,
                                                     list_unchecked=all_at_once)

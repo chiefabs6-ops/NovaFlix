@@ -407,3 +407,124 @@ def test_torbox_is_asked_once_for_all_language_tabs(monkeypatch):
     router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
     assert [h.split(" · ")[1] for h, _ in xbmcgui.select_calls] == ["English", "Polish", "English"]
     assert net.count("checkcached") == 1 and len(xbmcgui.progress_dialogs) == 1
+
+
+def _drawn_after(monkeypatch, frames, press=lambda window, frame: None):
+    """A progress window whose found button takes focus only after `frames` waits; press(window, n) runs in wait n."""
+    from resources.lib.gui import dialogs
+    progress = dialogs.Progress("Dune", "Finding sources", steps=True)
+    window, count, asked = progress._window, [0], []
+
+    def wait(self, timeout=0):
+        count[0] += 1
+        press(window, count[0])
+        return False
+
+    def focus(control_id):
+        asked.append(control_id)
+        window.focus_id = control_id if control_id != ids.PROGRESS_FOUND or count[0] >= frames else None
+    monkeypatch.setattr(xbmc.Monitor, "waitForAbort", wait)
+    monkeypatch.setattr(window, "setFocusId", focus)
+    return progress, window, asked
+
+
+def test_the_found_button_is_asked_again_until_kodi_gives_it_the_focus(monkeypatch):
+    progress, window, asked = _drawn_after(monkeypatch, 3)
+    progress.set_found(0, 25)
+    assert window.getFocusId() == ids.PROGRESS_FOUND and len(asked) > 1
+
+
+def test_the_found_button_takes_no_focus_when_the_window_is_about_to_close(monkeypatch):
+    progress, _, asked = _drawn_after(monkeypatch, 1)
+    progress.set_found(3, 25, False)
+    assert asked == []
+
+
+def test_the_found_button_does_not_take_the_focus_back_from_cancel(monkeypatch):
+    """The owner went to Cancel in the moment the button got the focus: OK then meant "Show what's found"."""
+    def press(window, frame):
+        if frame == 2:
+            window.focus_id = ids.PROGRESS_CANCEL
+            window.onAction(xbmcgui.Action(ids.ACTION_MOVE_LEFT))
+    progress, window, asked = _drawn_after(monkeypatch, 1, press)
+    progress.set_found(0, 25)
+    assert window.getFocusId() == ids.PROGRESS_CANCEL and asked == [ids.PROGRESS_FOUND]
+
+
+def test_the_found_button_leaves_a_cancelled_window_alone(monkeypatch):
+    progress, window, asked = _drawn_after(monkeypatch, 9, lambda w, n: w.onAction(BACK) if n == 2 else None)
+    progress.set_found(0, 25)
+    assert window.cancelled and asked == [ids.PROGRESS_FOUND]
+
+
+def test_a_double_back_out_of_a_video_keeps_the_title_page_open():
+    from test_title_page import open_page, tmdb as answers
+    answers()
+    page_open = open_page("movie", 438631)
+    xbmc.cond_visibility["Player.HasVideo"] = True
+    page_open.window.onInit()                           # the title page is back on screen
+    page_open.window.onAction(BACK)
+    assert not page_open.window.closed
+
+
+def test_a_double_back_is_held_when_the_service_stops_the_video_first(mon):
+    """The service can stop the video before the page is back: Player.HasVideo is over by then."""
+    start(mon)
+    xbmc.cond_visibility["Window.IsVisible(fullscreenvideo)"] = True
+    mon.tick(1)
+    xbmc.cond_visibility["Window.IsVisible(fullscreenvideo)"] = False
+    assert not ui.back_is_held()
+    mon.tick(2)
+    assert ui.back_is_held()
+
+
+def _two_tabs(monkeypatch, english, polish):
+    """Dune with this many English and Polish sources; TorBox has them all, but answers only the
+    first question until a list is open."""
+    import test_torbox
+    import test_watch
+    import xbmcaddon
+    from resources.lib.net import http
+    en, pl = [f"{n:040x}" for n in range(1, english + 1)], [f"{n:040x}" for n in range(1001, 1001 + polish)]
+    xbmcaddon.settings.update(torbox_api_key=test_torbox.KEY, tmdb_token=test_watch.TOKEN, torrentio_enabled=True)
+    fake = test_torbox.FakeTorBox(cached=en + pl)
+    streams = [test_watch.stream(h, f"Dune.2021.2160p.WEB-DL.x265-G{n}", f"Dune.2021.2160p.G{n}.mkv") for n, h in enumerate(en)]
+    streams += [test_watch.stream(h, f"Dune.2021.Lektor.PL.1080p.WEB-DL-P{n}", f"Dune.2021.PL.1080p.P{n}.mkv")
+                for n, h in enumerate(pl)]
+    test_watch.Net(fake, streams)
+    answer, checks = http._transport, []
+
+    def second_fails(method, url, *rest):
+        if "checkcached" in url:
+            checks.append(url)
+            if len(checks) > 1 and not xbmcgui.select_calls:
+                return 500, {}, b"{}"
+        return answer(method, url, *rest)
+    http.set_transport(second_fails)
+    return checks
+
+
+def _rows(call):
+    return [row[1].rsplit(" · ", 1)[-1] for row in xbmcgui.select_calls[call][1] if isinstance(row, tuple) and row[1]]
+
+
+def test_a_failed_check_of_the_other_tab_leaves_the_open_one_alone(monkeypatch):
+    """50 English and 15 Polish: TorBox is asked in two goes, and the second one, Polish only, failed. All English
+    ones were "Not checked" for it."""
+    from resources.lib import router
+    checks = _two_tabs(monkeypatch, 50, 15)
+    xbmcgui.select_answers.extend([0, -1, -1])          # the Polish tab, back, leave
+    router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
+    assert set(_rows(0)) == {"Ready to play"} and not xbmcgui.notifications
+    assert set(_rows(1)) == {"Ready to play"}           # the Polish tab asks for its own again
+    asked_first, asked_last = (url.count("%2C") + 1 for url in (checks[0], checks[-1]))
+    assert (asked_first, asked_last) == (50, 15) and len(xbmcgui.progress_dialogs) == 2
+
+
+def test_what_torbox_answered_before_it_failed_is_kept(monkeypatch):
+    from resources.lib import router
+    _two_tabs(monkeypatch, 70, 0)
+    xbmcgui.select_answers.append(-1)
+    router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
+    rows = _rows(0)
+    assert rows.count("Ready to play") == 50 and rows.count("Not checked yet") == 20 and xbmcgui.notifications
