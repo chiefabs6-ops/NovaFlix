@@ -45,19 +45,23 @@ def _file_key(name):
 
 def dedupe(candidates):
     """One entry per (torrent, file); earlier providers win (TorBox account > Torrentio). Two files of one torrent
-    (two cuts of a film) are two entries; a file without a name is the same as any other of its torrent."""
+    (two cuts of a film) are two entries; a file without a name is the same as any other of its torrent. An account
+    file that was a guess by its name is certain once Torrentio lists the same file for the title."""
     accounts, files, out = set(), {}, []
     for c in sorted(candidates, key=lambda c: GROUP_ORDER.get(c.origin, 9)):
         name = _file_key(c.file_name)
-        known = files.setdefault(c.info_hash or c.release_name, set())
+        known = files.setdefault(c.info_hash or c.release_name, {})
         if c.origin == "rdcloud":
             key = (c.rd_torrent_id, c.rd_file_id)
             if key in accounts:
                 continue
             accounts.add(key)
         elif known and (name in known or name is None or None in known):
+            same = known.get(name) or (next(iter(known.values())) if len(known) == 1 else None)
+            if same is not None and c.match == "exact":
+                same.match = "exact"
             continue  # listed already, maybe as ready in the owner's account
-        known.add(name)
+        known[name] = c
         out.append(c)
     return out
 

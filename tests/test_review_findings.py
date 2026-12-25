@@ -328,3 +328,36 @@ def test_a_guess_from_the_account_is_listed_but_never_the_best_pick():
         rows, extras = sources.best_and_groups(listed, ranking.BEST, sources.ALL_TIERS)
         assert len(rows) == len(listed)
         assert [c for (c, _), extra in zip(rows, extras) if extra.get("layout") == "best"] == ([best] if best else [])
+
+
+def test_a_source_cleaned_up_after_playing_plays_again():
+    """The saved list still holds the account row: the torrent is added again, like any other source."""
+    from resources.lib.debrid import resolver as resolver_mod
+    from resources.lib.models import Candidate
+    from resources.lib.net import http
+    Account([])
+    answer = http._transport
+
+    def gone(method, url, headers, body, timeout, context):
+        if "mylist" in url and "id=99" in url:
+            return 404, {}, b"{}"
+        return answer(method, url, headers, body, timeout, context)
+    http.set_transport(gone)
+    resolver, added = _resolver()
+    row = Candidate("rdcloud", "Film.2020", info_hash=HASH, file_name="Film.2020.1080p.mkv", rd_torrent_id="99", rd_file_id=3)
+    url, _ = resolver.resolve(row, _wanted())
+    assert url == "https://store.example/f.mkv" and resolver.torrent_id == "7" and added.is_ours("7")
+    row.info_hash = None
+    with pytest.raises(resolver_mod.BadSource):
+        resolver.resolve(row, _wanted())
+
+
+@pytest.mark.parametrize("listed_file,match", [("Wiedzmin.The.Witcher.S01E05.PL.mkv", "exact"), (None, "exact"),
+                                               ("Other.S01E05.mkv", "best_guess")])
+def test_a_guess_that_torrentio_confirms_is_certain(listed_file, match):
+    from resources.lib.models import Candidate
+    from resources.lib.sources import ranking
+    guess = Candidate("rdcloud", "Pack", info_hash=HASH, file_name="Pack/Wiedzmin.The.Witcher.S01E05.PL.mkv",
+                      match="best_guess", rd_torrent_id="1", rd_file_id=1)
+    ranking.dedupe([guess, Candidate("torrentio", "Pack", info_hash=HASH, file_name=listed_file)])
+    assert guess.match == match

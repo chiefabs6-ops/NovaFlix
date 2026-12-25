@@ -444,10 +444,10 @@ def test_a_torrent_that_is_never_listed_goes_back_to_the_list():
     assert "HTTP 404" in xbmcgui.ok_calls[-1][1] and len(xbmcgui.select_calls) == 2 and fake.torrents == {}
 
 
-def test_an_account_row_whose_torrent_is_gone_goes_back_to_the_list():
+def test_an_account_row_that_is_gone_and_cannot_be_added_again_goes_back_to_the_list():
     Net(FakeTorBox(), [])
     title = media.title_from(fixture("tmdb/tv_1396.json"), media.TV)
-    gone = Candidate("rdcloud", "Breaking.Bad.S02", info_hash=HASH, file_name=EPISODE_FILE, rd_torrent_id="99",
+    gone = Candidate("rdcloud", "Breaking.Bad.S02", info_hash=None, file_name=EPISODE_FILE, rd_torrent_id="99",
                      rd_file_id=1, status="ready")
     Cache(paths.profile_dir()).set(watch._cache_key(title, 2, 3),
                                    {"candidates": [gone.to_dict()], "outcomes": {"torrentio": "ok"}}, 3600)

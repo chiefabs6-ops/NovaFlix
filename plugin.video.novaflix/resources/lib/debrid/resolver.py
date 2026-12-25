@@ -204,14 +204,18 @@ class Resolver:
     def resolve(self, candidate, wanted, chosen_file_id=None, torrent_id=None):
         """Stream URL for the candidate. May raise NotReady, AmbiguousFile, BadSource."""
         if candidate.origin == "rdcloud":
-            self.torrent_id = candidate.rd_torrent_id  # one of NovaFlix's own goes once it plays, like any other
             try:
                 info = self.rd.torrent_info(candidate.rd_torrent_id)
             except errors.HttpError as exc:
-                if exc.status == 404:
+                if exc.status != 404:
+                    raise
+                if not candidate.info_hash:
                     raise BadSource(f"{_svc(self.rd)} no longer has this torrent") from None
-                raise
-            return unrestrict(self.rd, link_for_file(info, candidate.rd_file_id))
+                # Gone since the list was saved (perhaps cleaned up after playing): added again below, like any source.
+                log.info(f"{_svc(self.rd)} no longer has this torrent; adding it again")
+            else:
+                self.torrent_id = candidate.rd_torrent_id  # one of NovaFlix's own goes once it plays, like any other
+                return unrestrict(self.rd, link_for_file(info, candidate.rd_file_id))
 
         if not torrent_id:
             torrent_id, ours = self._in_account(candidate.info_hash)
