@@ -394,3 +394,73 @@ def test_home_continue_row_reads_only_what_it_shows(monkeypatch):
     monkeypatch.setattr(Library, "cached_title", cached)
     row = lists.home_row("continue:local")
     assert len(asked) <= lists.ROW_LIMIT + 2 and len(row.cards) == lists.ROW_LIMIT + 1  # 20 cards + View All
+
+
+def test_continue_watching_offers_the_next_unwatched_episode(monkeypatch):
+    from resources.lib.storage import watching
+    clock = iter(float(n) for n in range(1, 100))
+    monkeypatch.setattr(watching, "_clock", lambda: next(clock))
+    net()
+    h = WatchHistory(paths.profile_dir())
+    h.remember_title(media.Title(media_type="tv", tmdb_id=1396, title="BB"))
+    for e in (1, 2, 4, 5):
+        h.save_position("tv", 1396, 1, e, 2700, 2800)
+    h.mark("tv", 1396, 1, 3, True)  # the missed one, marked by hand
+    assert lists.load("continue").cards[0].action[3:5] == (1, 6)
+
+
+@pytest.mark.parametrize("broken", [RuntimeError("boom"), (200, b"<html>Log in to the Wi-Fi</html>")])
+def test_one_broken_title_never_empties_continue_watching(broken):
+    import json
+    from resources.lib.net import http
+    show = json.dumps(fixture("tmdb/tv_1396.json")).encode()
+
+    def transport(method, url, *rest):
+        if "/season/" not in url:
+            return 200, {}, show
+        if isinstance(broken, BaseException):
+            raise broken
+        return broken[0], {}, broken[1]
+
+    http.set_transport(transport)
+    h = WatchHistory(paths.profile_dir())
+    h.remember_title(media.Title(media_type="tv", tmdb_id=1396, title="BB"))
+    h.save_position("tv", 1396, 1, 1, 2700, 2800)
+    h.remember_title(media.Title(media_type="movie", tmdb_id=5, title="Film"))
+    h.save_position("movie", 5, 0, 0, 600, 9000)
+    assert len(lists.load("continue").cards) == 2
+
+
+def test_my_torbox_file_is_labelled_with_its_own_name(monkeypatch):
+    class Client:
+        def torrent_info(self, torrent_id):
+            return {"id": 1, "filename": "Show.S01", "files": [
+                {"id": 0, "selected": 1, "path": "/A very long release folder name/Show.S01E01.mkv"}]}
+
+    monkeypatch.setattr(lists, "_client", Client)
+    assert [c.label for c in lists.load("torbox:1").cards] == ["Show.S01E01.mkv"]
+
+
+def test_a_saved_season_that_cannot_be_read_costs_only_its_air_date(monkeypatch):
+    from resources.lib.metadata.library import Library
+
+    def broken(self, title, season):
+        raise TypeError("saved by a newer version")
+
+    net()
+    monkeypatch.setattr(Library, "cached_season_episodes", broken)
+    h = WatchHistory(paths.profile_dir())
+    h.remember_title(media.Title(media_type="tv", tmdb_id=1396, title="BB"))
+    h.save_position("tv", 1396, 1, 1, 600, 2800)
+    assert len(lists.load("continue").cards) == 1
+
+
+def test_my_torbox_lists_the_whole_account(monkeypatch):
+    class Client:
+        name = "TorBox"
+
+        def torrents(self, limit=100, offset=0):
+            every = [{"id": str(n), "filename": f"Film {n}", "status": "downloaded"} for n in range(230)]
+            return every[offset:offset + limit]
+    monkeypatch.setattr(lists, "_client", lambda: Client())
+    assert len(lists.load("torbox").cards) == 1 + 230   # "Add a magnet" first

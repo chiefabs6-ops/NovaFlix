@@ -2,14 +2,64 @@
 """Background loading for the NovaFlix windows (M12): jobs run in threads so Kodi's GUI
 never waits on the network; results of a cancelled generation are dropped."""
 
+import queue
 import threading
 
 import xbmc
 
-from resources.lib.kodi import log
+from resources.lib.kodi import log, ui
+
+POOL_SIZE = 4         # page and title loads: a few at once is plenty, and the stick has little to spare
+BACKGROUND_SIZE = 2   # availability checks: never ahead of what the owner asked for
+IDLE_S = 1.0          # a worker with nothing to do for this long ends; the next job starts a new one
+
+
+class _Pool:
+    """A few threads fed from a queue, started when there is work and ended when there is none. A worker must never
+    wait for ever: Kodi keeps a script alive until all its threads have ended, so NovaFlix stayed in memory after every
+    close and Kodi froze when it was shut down."""
+
+    def __init__(self, size):
+        self._size = size
+        self._queue = queue.Queue()
+        self._threads = []
+        self._lock = threading.Lock()
+
+    def submit(self, fn):
+        with self._lock:
+            self._queue.put(fn)
+            if len(self._threads) < self._size:
+                worker = threading.Thread(target=self._work, daemon=True)
+                self._threads.append(worker)
+                worker.start()
+
+    def _work(self):
+        while True:
+            try:
+                fn = self._queue.get(timeout=IDLE_S)
+            except queue.Empty:
+                with self._lock:  # submit() puts under this lock too: no job can slip in unseen
+                    if self._queue.empty():
+                        self._threads.remove(threading.current_thread())
+                        return
+                continue
+            try:
+                fn()
+            except Exception as exc:  # Loader._run reports its own errors; this is a last guard
+                log.warning(f"background job failed: {type(exc).__name__}: {exc}")
+
+
+_main = _Pool(POOL_SIZE)
+_background = _Pool(BACKGROUND_SIZE)
 
 
 def _thread(fn):
+    _main.submit(fn)
+
+
+def _own_thread(fn):
+    """A thread of its own, for loops that run as long as a window is open (Ticker): one on the pool
+    would hold a worker for good, and two open windows would leave page loads half the pool."""
     threading.Thread(target=fn, daemon=True).start()
 
 
@@ -23,12 +73,17 @@ class Loader:
         self._generation = 0
         self._lock = threading.RLock()  # deliver() may start new loads (e.g. error -> back -> Home)
 
-    def start(self, jobs, deliver):
+    def start(self, jobs, deliver, background=False):
+        """background: work the owner did not ask for directly (availability checks); it runs on its own
+        small pool so a screen's own load never queues behind it."""
         generation = self._generation
+        spawn = _background.submit if background and self._spawn is _thread else self._spawn
         for name, job in jobs.items():
-            self._spawn(lambda name=name, job=job: self._run(generation, name, job, deliver))
+            spawn(lambda name=name, job=job: self._run(generation, name, job, deliver))
 
     def _run(self, generation, name, job, deliver):
+        if generation != self._generation:
+            return  # cancelled while it waited its turn: never run
         try:
             result, error = job(), None
         except Exception as exc:  # delivered to the screen, which reports it
@@ -51,7 +106,7 @@ class Ticker:
         self._stopped = False
 
     def start(self):
-        _thread(self._loop)
+        _own_thread(self._loop)
 
     def _loop(self):
         monitor = xbmc.Monitor()
@@ -66,16 +121,19 @@ class Ticker:
 
 
 class PlaybackWatch:
-    """ended() is True once, right after video playback stops."""
+    """ended() is True right after video playback stops, and once more when the service has saved what was watched:
+    Kodi closes the player first and tells the service a moment later."""
 
     def __init__(self):
-        self._was_playing = False
+        self.playing = False
+        self._saved = ui.last_saved()
 
     def ended(self):
-        playing = xbmc.getCondVisibility("Player.HasVideo")
-        ended = self._was_playing and not playing
-        self._was_playing = playing
-        return ended
+        was, self.playing = self.playing, bool(xbmc.getCondVisibility("Player.HasVideo"))
+        if self.playing:
+            return False
+        before, self._saved = self._saved, ui.last_saved()
+        return was or before != self._saved
 
 
 def report(error, where):

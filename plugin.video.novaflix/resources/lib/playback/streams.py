@@ -11,8 +11,10 @@ import re
 LANGUAGES = {
     "eng": {"eng", "en", "english"},
     "jpn": {"jpn", "ja", "jp", "japanese"},
+    "pol": {"pol", "pl", "polish", "polski", "lektor"},
 }
 SIGNS = re.compile(r"sign|song|forced", re.I)
+COMMENTARY = re.compile(r"commentary|komentarz|audio ?descri|descriptive", re.I)  # nobody's choice of sound
 
 
 def _is(stream, language):
@@ -24,11 +26,16 @@ def _is(stream, language):
     return not tag and any(re.search(rf"\b{n}\b", stream.get("name") or "", re.I) for n in names if len(n) > 3)
 
 
+def _spoken(streams):
+    """The audio tracks without commentaries and descriptions, all of them when there is nothing else."""
+    return [s for s in streams if not COMMENTARY.search(s.get("name") or "")] or streams
+
+
 def pick_audio(streams, language, current=None):
     """Index of the audio stream to switch to, or None to leave Kodi's choice."""
     if not language:
         return None
-    matches = [s for s in streams if _is(s, language)]
+    matches = [s for s in _spoken(streams) if _is(s, language)]
     if not matches:
         return None  # DEC-027: language absent -> Kodi default, no guessing
     if current is not None and any(s.get("index") == current for s in matches):
@@ -38,7 +45,7 @@ def pick_audio(streams, language, current=None):
 
 
 def audio_is(streams, index, language):
-    stream = next((s for s in streams if s.get("index") == index), None)
+    stream = next((s for s in _spoken(streams) if s.get("index") == index), None)
     return stream is not None and _is(stream, language)
 
 

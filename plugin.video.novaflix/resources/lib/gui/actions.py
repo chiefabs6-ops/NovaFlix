@@ -16,7 +16,7 @@ from resources.lib.storage.watching import WatchHistory
 
 
 def play_url(url):
-    xbmc.executebuiltin(f"PlayMedia({url})")
+    ui.run_plugin(url)  # NovaFlix asks Resume / From start itself and the service seeks (owner, 2026-11-07)
 
 
 def watch(media_type, tmdb_id, season=None, episode=None, resume_s=0):
@@ -27,22 +27,31 @@ def watch(media_type, tmdb_id, season=None, episode=None, resume_s=0):
 
 
 def search_again(media_type, tmdb_id, season=None, episode=None):
-    """Search the providers again (ignoring saved results), then the usual source list."""
+    """Search the providers again (ignoring saved results), then the usual source list. A started one asks
+    Resume / From start first (owner, 2026-12-24)."""
+    resume_s = _resume_answer(media_type, tmdb_id, season, episode)
+    if resume_s is None:
+        return
     if media_type == media.MOVIE:
         season = episode = None
-    play_url(router.build_url("watch", type=media_type, id=tmdb_id, s=season, e=episode, refresh=1))
+    play_url(router.build_url("watch", type=media_type, id=tmdb_id, s=season, e=episode,
+                              resume=int(resume_s) if resume_s else None, refresh=1))
+
+
+def _resume_answer(media_type, tmdb_id, season, episode):
+    """Seconds to start at: a started, unwatched episode or film asks Resume / From start. None: backed out."""
+    state = WatchHistory(paths.profile_dir()).states(media_type, tmdb_id).get((season or 0, episode or 0))
+    if not (state and state[0] > 0 and not state[2]):
+        return 0
+    choice = dialogs.resume_choice(state[0])
+    return None if choice is None else state[0] if choice else 0
 
 
 def title_episode_choice(media_type, tmdb_id, season, episode):
     """Started, unwatched episode or film: ask Resume / From start; otherwise play."""
-    state = WatchHistory(paths.profile_dir()).states(media_type, tmdb_id).get((season or 0, episode or 0))
-    if state and state[0] > 0 and not state[2]:
-        choice = dialogs.resume_choice(state[0])
-        if choice is None:
-            return
-        watch(media_type, tmdb_id, season, episode, state[0] if choice else 0)
-        return
-    watch(media_type, tmdb_id, season, episode)
+    resume_s = _resume_answer(media_type, tmdb_id, season, episode)
+    if resume_s is not None:
+        watch(media_type, tmdb_id, season, episode, resume_s)
 
 
 def play_title(title):
@@ -61,9 +70,11 @@ def play_title(title):
     library = Library()
     full = library.title(title.media_type, title.tmdb_id)
     if row:
-        next_ref = library.next_episode(full, row["season"], row["episode"])
+        states = history.states(title.media_type, title.tmdb_id)
+        next_ref = library.next_episode(full, row["season"], row["episode"],
+                                        watched={ref for ref, state in states.items() if state[2]})
         if next_ref:
-            watch(title.media_type, title.tmdb_id, *next_ref)
+            watch(title.media_type, title.tmdb_id, *next_ref, resume_s=states.get(tuple(next_ref), (0,))[0])
             return
     first = next((s.number for s in full.seasons if s.number > 0), 1)
     watch(title.media_type, title.tmdb_id, first, 1)

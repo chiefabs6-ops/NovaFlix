@@ -1,10 +1,11 @@
 """Grouping, sorting, filters, dub view and "same as last episode" pin
 (DEC-021..DEC-025), cinema-recording filter and quality tabs. Pure functions."""
 
+import re
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from resources.lib.sources import quality
+from resources.lib.sources import matcher, quality
 from resources.lib.sources.matcher import RESOLUTION_ORDER
 
 GROUP_ORDER = {"rdcloud": 0, "torrentio": 1}
@@ -37,21 +38,30 @@ BEST, RESOLUTION, SOURCE, HDR, SIZE = "best", "resolution", "source", "hdr", "si
 SORTS = [BEST, RESOLUTION, SOURCE, HDR, SIZE]
 
 
+def _file_key(name):
+    """A file's own name without its folders, the way every provider spells it; None when unknown."""
+    return re.sub(r"[\W_]+", "", matcher.fold(re.split(r"[\\/]", name)[-1]).lower()) if name else None
+
+
 def dedupe(candidates):
-    """One entry per (torrent, file); earlier providers win (TorBox account > Torrentio)."""
-    in_account, seen, out = set(), set(), []
+    """One entry per (torrent, file); earlier providers win (TorBox account > Torrentio). Two files of one torrent
+    (two cuts of a film) are two entries; a file without a name is the same as any other of its torrent. An account
+    file that was a guess by its name is certain once Torrentio lists the same file for the title."""
+    accounts, files, out = set(), {}, []
     for c in sorted(candidates, key=lambda c: GROUP_ORDER.get(c.origin, 9)):
+        name = _file_key(c.file_name)
+        known = files.setdefault(c.info_hash or c.release_name, {})
         if c.origin == "rdcloud":
-            key = ("rd", c.rd_torrent_id, c.rd_file_id)
-            if c.info_hash:
-                in_account.add(c.info_hash)
-        else:
-            if c.info_hash in in_account:
-                continue  # already listed as ready in the owner's account
-            key = ("hash", c.info_hash or c.release_name)
-        if key in seen:
-            continue
-        seen.add(key)
+            key = (c.rd_torrent_id, c.rd_file_id)
+            if key in accounts:
+                continue
+            accounts.add(key)
+        elif known and (name in known or name is None or None in known):
+            same = known.get(name) or (next(iter(known.values())) if len(known) == 1 else None)
+            if same is not None and c.match == "exact":
+                same.match = "exact"
+            continue  # listed already, maybe as ready in the owner's account
+        known[name] = c
         out.append(c)
     return out
 
@@ -93,7 +103,11 @@ def passes(c, filters):
     return True
 
 
-def _sort_key(sort):
+_SECOND_DISC = re.compile(r"\b(?:cd|dis[ck])[ ._-]?[2-9]\b", re.I)
+
+
+def _sort_key(sort, is_show):
+    """is_show: a file that is only most likely the episode comes last, because Up next plays the first by itself."""
     w = quality.WEIGHTS
 
     def key(c):
@@ -107,7 +121,8 @@ def _sort_key(sort):
             return (q.suspect, -max((w["hdr"].get(h, 0) for h in q.hdr), default=-1), points, size)
         if sort == SIZE:
             return (q.suspect, size)
-        return (q.suspect, GROUP_ORDER.get(c.origin, 9), 0 if c.pinned else 1, points, size)
+        return (q.suspect, is_show and c.match == "best_guess", GROUP_ORDER.get(c.origin, 9), 0 if c.pinned else 1,
+                bool(_SECOND_DISC.search(c.file_name or "")), points, size)
     return key
 
 
@@ -129,4 +144,4 @@ def build(candidates, filters, dub_only, last_group=None, last_resolution=None, 
         filtered = dubbed
     else:
         hidden_non_dub = 0
-    return SourceList(sorted(filtered, key=_sort_key(sort)), hidden_by_filters, hidden_non_dub, hidden_cam)
+    return SourceList(sorted(filtered, key=_sort_key(sort, year is None)), hidden_by_filters, hidden_non_dub, hidden_cam)

@@ -2,7 +2,17 @@
 button, Up next and playback errors for movies and episodes started from NovaFlix.
 
 Only playback that the plugin announced through the hand-off window property
-(IDs only, SEC-15) is tracked; anything else Kodi plays is ignored.
+(IDs only, SEC-15) is tracked; anything else Kodi plays is ignored. The property is
+taken when Kodi starts to open the stream, so one that fails or is stopped while
+opening never lends its film or episode to the next video.
+
+Kodi's events, from its 21.3 source: onPlayBackStarted comes for every file before it
+is opened, onAVStarted once it plays. A file opened over a playing one brings no stop
+event for the old one, and one opened while another still opens waits its turn. A stream
+that cannot be opened brings onPlayBackStopped, just as Stop does; onPlayBackError is never
+sent to add-ons. Only Kodi's own "Playback failed" box tells the two apart. A connection
+lost half way brings onPlayBackEnded, just as the end of the file does: only the position
+says whether the episode was seen.
 Slow work (title details, pre-search) runs in background threads so
 Kodi's player callbacks never wait on the network.
 
@@ -25,15 +35,57 @@ from resources.lib.playback.session import Session
 from resources.lib.storage.watching import WatchHistory
 
 HANDOFF_PROPERTY = "novaflix.playing"
+HANDOFF_MAX_AGE_S = 30    # Kodi starts to open a stream within seconds; older, it is not what opens now
+OK_BOX = "Window.IsVisible(okdialog)"
+PLAYBACK_FAILED = 16026   # Kodi's own string: the heading of its box for a stream it could not open
+ERROR_BOX_WAIT_S = 3      # it opens before the stop event reaches us; without it by then, the owner stopped it
 OPEN_SHOW_PROPERTY = "novaflix.open_show"  # End episode: "tv:1396" / "movie:438631", the title page to return to
 GUI_PROPERTY = "novaflix.gui"              # set while the NovaFlix window is open (gui/app.py)
-SKIP_SHOW_S = 10
+SKIP_SHOW_S = 60     # Skip intro / ending stays 1 minute, until pressed, or until its chapter ends
 UPNEXT_SHOW_S = 20
 FULLSCREEN = "Window.IsVisible(fullscreenvideo)"
 AUTOPLAY_WINDOW_S = 180  # Up next counts down and plays by itself only this close to the end (credits, last 90 s)
 STOP_WAIT_S = 10       # longest wait for Kodi's player to close before a transition gives up
+DURATION_WAIT_S = 10   # longest wait for a stream to report its length after it starts
 AUDIO_LANGUAGES = ["eng", None]            # settings: English, Kodi default
-AUDIO_LABELS = {"eng": 30212}
+AUDIO_NAMES = {"eng": "en", "pol": "pl"}  # for the notice when the file has no such track (media.language_name)
+TAB_AUDIO = {"pl": "pol"}                 # picked in the Polish tab: Polish sound (owner, 2026-12-24)
+
+_clock = time.time
+
+
+def _take_announced(free_since=0.0):
+    """The playback the plugin announced: (payload, Session), or None. Taken: the property is cleared, and one
+    too old to be what Kodi opens now is dropped. free_since: when Kodi was done opening the file before this
+    one; the wait for that does not count as age."""
+    payload = ui.get_window_property(HANDOFF_PROPERTY)
+    if not payload:
+        return None
+    ui.clear_window_property(HANDOFF_PROPERTY)
+    try:
+        data = json.loads(payload)
+        session = Session(data["type"], data["id"], data.get("season"), data.get("episode"), data.get("resume_s"),
+                          audio=data.get("audio"))
+        age = abs(_clock() - max(float(data["at"]), free_since)) if data.get("at") else 0.0
+    except (ValueError, KeyError, TypeError):
+        log.warning("ignoring unreadable playback hand-off")
+        return None
+    if age > HANDOFF_MAX_AGE_S:
+        log.info(f"playback of {session.media_type}:{session.tmdb_id} never started")
+        return None
+    return payload, session
+
+
+def _error_box():
+    """Kodi's "Playback failed" box is open. Another OK box is told apart by its heading; a skin that hides the
+    heading gets the benefit of the doubt."""
+    if not xbmc.getCondVisibility(OK_BOX):
+        return False
+    heading = xbmc.getInfoLabel("Control.GetLabel(1)")
+    if heading and heading != xbmc.getLocalizedString(PLAYBACK_FAILED):
+        log.debug("another OK box is open, not Kodi's playback error")
+        return False
+    return True
 
 
 def cleanup_after_start(directory, payload_json):
@@ -76,7 +128,8 @@ def apply_streams(language):
         current = chosen
     elif not streams.audio_is(audio, current, language):
         # DEC-027 keeps Kodi's track; say so, so another source can be chosen at once.
-        ui.notify("NovaFlix", ui.string(30228) % ui.string(AUDIO_LABELS[language]))
+        from resources.lib import media
+        ui.notify("NovaFlix", ui.string(30228) % media.language_name(AUDIO_NAMES[language]))
     if not streams.audio_is(audio, current, "eng"):
         return  # not English audio: Kodi's subtitle choice stays
     mode, index = streams.pick_subtitle(data.get("subtitles") or [])
@@ -115,16 +168,16 @@ def _saved_episode(tmdb_id, season, episode):
     return {"art": found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
 
 
-def _title_url(session, season, episode):
+def _title_url(session, season, episode, resume_s=None):
     from resources.lib.views import watch
     if session.media_type == "movie":
-        return watch.watch_url(session.media_type, session.tmdb_id)
-    return watch.watch_url(session.media_type, session.tmdb_id, season, episode)
+        season = episode = None
+    return watch.watch_url(session.media_type, session.tmdb_id, season, episode, resume_s, session.audio)
 
 
 def retry_url(session):
-    """The source list again for what was playing (playback error)."""
-    return _title_url(session, session.season, session.episode)
+    """The source list again for what could not be played, to go on at the same place."""
+    return _title_url(session, session.season, session.episode, session.resume_s)
 
 
 class PlaybackMonitor(xbmc.Player):
@@ -135,61 +188,154 @@ class PlaybackMonitor(xbmc.Player):
         self._prompts = []          # [(Prompt, close_at, skip interval or None)]
         self._threads = []
         self._transition = None     # [kind, title page, url, deadline]: waiting for the player to close
+        self._opening = None        # while Kodi opens a file: what we announced for it, or False (not ours)
+        self._opened_at = 0.0       # when Kodi was last done opening a file
+        self._unopened = None       # [Session, payload, deadline, failed, waiting]: stopped before it played
 
     # -- Kodi callbacks ----------------------------------------------------------
 
-    def onAVStarted(self):
-        payload = ui.get_window_property(HANDOFF_PROPERTY)
+    def onPlayBackStarted(self):
         if self.session is not None:
-            self._finish(ended=False)  # switched without a stop event
-        if not payload:
+            self._finish()  # opened over the playing one: no stop event comes for that
+        self._unopened = None
+        free_since = _clock() if self._opening is not None else self._opened_at
+        self._opening = _take_announced(free_since) or False
+
+    def onAVStarted(self):
+        opening, self._opening = self._opening, None
+        self._opened_at = _clock()
+        if self.session is not None:
+            self._finish()  # switched without a stop event
+        if opening is None:            # the service started while the file was being opened
+            opening = _take_announced()
+        if not opening:
             return
-        ui.clear_window_property(HANDOFF_PROPERTY)
-        try:
-            data = json.loads(payload)
-            session = Session(data["type"], data["id"], data.get("season"), data.get("episode"), data.get("resume_s"))
-        except (ValueError, KeyError, TypeError):
-            log.warning("ignoring unreadable playback hand-off")
-            return
+        payload, session = opening
         self.session = session
-        self._background(self._prepare, session, payload)
+        if session.is_file:
+            return  # My TorBox file: only Back is looked after (tick)
+        self._background(self._clean_up, payload)
+        self._background(self._prepare, session)
 
     def onPlayBackStopped(self):
-        self._finish(ended=False)
+        opening, self._opening = self._opening, None
+        self._finish()
+        if opening:
+            payload, session = opening
+            waiting = ui.get_window_property(HANDOFF_PROPERTY)
+            self._unopened = [session, payload, None, _error_box(), waiting]  # tick() goes on
+
+    def onPlayBackSeek(self, time, seekOffset):  # noqa: N803 - Kodi's argument names; milliseconds
+        if self.session is not None:
+            self.session.position = time / 1000.0  # a jump to the end can end the file before the next tick
 
     def onPlayBackEnded(self):
-        self._finish(ended=True)
+        self._opening = None
+        session = self.session
+        following = next((run for prompt, _, _, run in self._prompts if run and prompt.is_open),
+                         None) if session is not None else None
+        if following and self._transition is None:
+            following()  # the file ended before the countdown did: Up next goes on, as it would have at zero
+        self._finish()
 
-    def onPlayBackError(self):
-        session = self._finish(ended=False)
-        if session and ui.confirm("NovaFlix", ui.string(30220)):
-            xbmc.executebuiltin(f"PlayMedia({retry_url(session)})")
+    def onPlayBackError(self):  # not sent by Kodi 21 (see above); kept for a version that does
+        opening, self._opening = self._opening, None
+        session = self._finish()
+        if opening:
+            self._opening_failed(*reversed(opening))
+        elif session:
+            self._ask_other_source(session)
 
     # -- work --------------------------------------------------------------------
+
+    def _check_unopened(self, now):
+        """The stream was stopped before it played. With Kodi's "Playback failed" box it could not be opened: once
+        the owner has closed that box, offer another source. Without it the owner stopped it: nothing to ask, and
+        the torrent stays (perhaps just downloaded) for the next try. Either way Kodi has dropped a file that was
+        waiting its turn, so its announcement goes too; one made after the stop is a new pick and stays."""
+        session, payload, deadline, failed, waiting = self._unopened
+        if _error_box():
+            self._unopened[3] = True
+        elif failed and xbmc.getCondVisibility(OK_BOX):
+            pass  # some other box now: ask when it is gone
+        elif failed:
+            self._drop(waiting)
+            self._opening_failed(session, payload)
+        elif deadline is None:
+            self._unopened[2] = now + ERROR_BOX_WAIT_S
+        elif now >= deadline:
+            self._drop(waiting)
+
+    def _drop(self, waiting):
+        self._unopened = None
+        if waiting and ui.get_window_property(HANDOFF_PROPERTY) == waiting:
+            ui.clear_window_property(HANDOFF_PROPERTY)
+
+    def _opening_failed(self, session, payload):
+        log.warning(f"the stream of {session.media_type}:{session.tmdb_id} could not be opened")
+        self._background(self._clean_up, payload)
+        self._ask_other_source(session)
+
+    def _ask_other_source(self, session):
+        if not session.is_file and ui.confirm("NovaFlix", ui.string(30220)):
+            ui.run_plugin(retry_url(session))
 
     def _background(self, target, *args):
         thread = threading.Thread(target=target, args=args, daemon=True)
         self._threads.append(thread)
         thread.start()
 
-    def _prepare(self, session, payload):
-        cleanup_after_start(self._dir, payload)
+    def _clean_up(self, payload):
+        """On its own thread: TorBox can take its time, and the resume point must not wait for it."""
+        try:
+            cleanup_after_start(self._dir, payload)
+        except Exception as exc:
+            log.warning(f"torrent cleanup skipped: {type(exc).__name__}: {exc}")
+
+    def _prepare(self, session):
+        """Each step is guarded: one failing step never costs Up next (stick 2026-11-07: some
+        episodes showed no Up next at all, with nothing in the log)."""
         try:
             choice = ui.addon().getSettingInt("audio_language")
-            apply_streams(AUDIO_LANGUAGES[choice] if 0 <= choice < len(AUDIO_LANGUAGES) else None)
+            apply_streams(TAB_AUDIO.get(session.audio) or (
+                AUDIO_LANGUAGES[choice] if 0 <= choice < len(AUDIO_LANGUAGES) else None))
         except Exception as exc:
             log.warning(f"audio/subtitle choice skipped: {type(exc).__name__}: {exc}")
+        duration = self._duration()
+        if duration is None or session is not self.session:
+            return  # stopped before the length was known, or another video plays by now
         try:
-            duration = self.getTotalTime()
-        except RuntimeError:
-            return  # already stopped
+            self._prepare_timing(session, duration)
+        except Exception:
+            log.exception(f"Up next times not set for {session.media_type}:{session.tmdb_id} "
+                          f"S{session.season}E{session.episode}")
+
+    def _duration(self):
+        """The file's length; streams can report 0 s for a moment after they start. None once stopped."""
+        monitor = xbmc.Monitor()
+        for _ in range(int(DURATION_WAIT_S / 0.5)):
+            try:
+                duration = self.getTotalTime()
+            except RuntimeError:
+                return None
+            if duration > 0:
+                return duration
+            if monitor.waitForAbort(0.5):
+                return None
+        log.warning(f"length still unknown after {DURATION_WAIT_S} s: no Up next")
+        return None
+
+    def _prepare_timing(self, session, duration):
         if 0 < session.resume_s < duration - 30:
+            session.position = float(session.resume_s)  # stopped before the next tick, this is where it was
             self.seekTime(session.resume_s)
             log.info(f"resumed at {session.resume_s} s")
         session.prepare(duration, [], self._next_ref(session))  # no skip-intro data for movies and shows yet
         log.info(f"tracking {session.media_type}:{session.tmdb_id} S{session.season}E{session.episode}: "
-                 f"{int(duration)} s, up next {session.next_episode}, "
-                 f"chapters {xbmc.getInfoLabel('Player.ChapterCount') or 'none'}")
+                 f"{int(duration)} s, " + (
+                     f"up next {session.next_episode} at {int(session.upnext_at)} s ({session.upnext_reason})"
+                     if session.upnext_at is not None else f"no Up next ({session.upnext_reason})") +
+                 f", chapters {xbmc.getInfoLabel('Player.ChapterCount') or 'none'}")
 
     def _title(self, session):
         from resources.lib.metadata.library import Library
@@ -214,6 +360,8 @@ class PlaybackMonitor(xbmc.Player):
             return
         session = self.session
         if session is None:
+            if self._unopened is not None:
+                self._check_unopened(now)
             return
         try:
             if not self.isPlayingVideo():
@@ -228,22 +376,25 @@ class PlaybackMonitor(xbmc.Player):
         elif getattr(session, "seen_fullscreen", False):
             log.info("video left with Back: stopping it")
             session.seen_fullscreen = False
+            ui.hold_back(ui.AFTER_POPUP_S)  # a second quick Back was for the video too, not for the page behind it
             self.stop()
             return
+        if session.is_file:
+            return
         chapter = _chapter()
-        if chapter:
-            session.chapter(*chapter, position)
-        for event in session.tick(position, now):
+        events = session.chapter(*chapter, position) if chapter else []
+        for event in events + session.tick(position, now):
             if event[0] == "save":
                 self._save(session)
             elif event[0] == "skip":
                 self._offer_skip(event[1], now)
             elif event[0] == "upnext":
+                log.info(f"up next {event[1]} shown at {int(position)} s ({session.upnext_reason})")
                 self._offer_next(session, event[1], now)
         self._expire_prompts(session, position, now)
 
     def _save(self, session, position=None):
-        if not session.duration:
+        if not session.duration or session.is_file:
             return
         WatchHistory(self._dir).save_position(session.media_type, session.tmdb_id, session.season, session.episode,
                                               session.position if position is None else position, session.duration)
@@ -258,7 +409,12 @@ class PlaybackMonitor(xbmc.Player):
 
     def _offer_skip(self, interval, now):
         label = ui.string(30216 if interval["type"] == "op" else 30217)
-        self._show("", label, lambda: self.seekTime(interval["end"]), now + SKIP_SHOW_S, interval)
+        if "chapter" in interval:  # from the file's chapters: the next chapter is where it goes on
+            action = lambda: xbmc.executebuiltin("Action(ChapterOrBigStepForward)")
+        else:
+            action = lambda: self.seekTime(interval["end"])
+        self._show("", label, action, now + SKIP_SHOW_S, interval)
+        log.info(f"skip {interval['type']} offered" + (f" (chapter {interval['chapter']})" if "chapter" in interval else ""))
 
     def _offer_next(self, session, next_ref, now):
         from resources.lib.views import watch
@@ -272,19 +428,25 @@ class PlaybackMonitor(xbmc.Player):
         url = _title_url(session, season, episode) + "&auto=1"  # the best ready source, no list (board 4)
 
         def play():
-            self._begin_transition("choose", session, url)
+            self._begin_transition("choose", session, url, done=True)
+
+        def cancel():
+            session.upnext_cancelled = True
         # Brought forward to a long last chapter, Up next only offers: the episode is not over yet.
         near_end = session.duration - session.position <= AUTOPLAY_WINDOW_S
         self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30563), play,
-                   now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=lambda: None,
+                   now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=cancel,
                    details=_saved_episode(session.tmdb_id, season, episode), on_expire=play if near_end else None)
         if near_end:
+            session.upnext_cancelled = True  # this was the last call: closed with any key, it stays closed
             self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
 
     # -- transitions (Up next buttons) -------------------------------------------
 
-    def _begin_transition(self, kind, session, url=None):
-        """Stop the episode first; tick() runs the next step once the player has closed."""
+    def _begin_transition(self, kind, session, url=None, done=False):
+        """Stop the episode first; tick() runs the next step once the player has closed. done: Up next (button or
+        countdown), so the episode counts as watched even when its credits start before 90 % (owner, 2026-12-24);
+        never in the first half, where a chapter can be named like an ending."""
         if self._transition is not None or session is not self.session:
             log.info(f"{kind}: ignored, a playback transition is already running")
             return
@@ -293,6 +455,7 @@ class PlaybackMonitor(xbmc.Player):
             session.cancelled = True  # the Up next pre-search stops
             # Set before stopping: the NovaFlix window under the video reads it as soon as the video closes.
             ui.set_window_property(OPEN_SHOW_PROPERTY, page)
+        session.done = done and session.duration > 0 and session.position >= session.duration / 2
         self._transition = [kind, page, url, None]  # deadline set by the next tick
         self._close_prompts()
         log.info(f"{kind}: stopping {page} S{session.season}E{session.episode}")
@@ -307,14 +470,16 @@ class PlaybackMonitor(xbmc.Player):
                 return
             log.warning(f"{kind}: playback did not stop within {STOP_WAIT_S} s; nothing started")
             self._transition = None
+            if self.session is not None:
+                self.session.done = False  # it plays on: the usual rule again
             ui.clear_window_property(OPEN_SHOW_PROPERTY)
             ui.notify("NovaFlix", ui.string(30317), error=True)
             return
         self._transition = None
         if self.session is not None:
-            self._finish(ended=False)  # stopped without a stop event: save and clean up now
+            self._finish()  # stopped without a stop event: save and clean up now
         if kind == "choose":
-            xbmc.executebuiltin(f"PlayMedia({url})")
+            ui.run_plugin(url)
         else:
             self._return_to_show(page)
 
@@ -353,12 +518,13 @@ class PlaybackMonitor(xbmc.Player):
             prompt.close()
         self._prompts = []
 
-    def _finish(self, ended):
+    def _finish(self):
         session, self.session = self.session, None
         self._close_prompts()
         if session is None:
             return None
-        self._save(session, session.duration if ended else None)
+        self._save(session, session.duration if session.done else None)
+        ui.say_saved()
         if player.folder_path().startswith(router.BASE_URL):
             ui.refresh()  # watched marks / resume points in the open list
         return session

@@ -84,8 +84,8 @@ def test_grid_checks_rows_around_the_selection(monkeypatch):
     app = FakeApp()
     page = [checking(i) for i in range(60)]
     show(app, ids.GRID, page)
-    checks.AvailabilityChecks(app).follow_grid(ids.GRID, page, 32)
-    assert calls == list(range(30, 48))
+    checks.AvailabilityChecks(app).follow_grid(ids.GRID, page, 34)
+    assert calls == list(range(32, 56))  # eight cards a row: the selected card's row and the two after it
 
 
 def test_availability_text_for_movies_and_the_title_page():

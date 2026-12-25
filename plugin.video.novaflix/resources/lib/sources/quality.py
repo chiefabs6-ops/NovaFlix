@@ -43,6 +43,11 @@ SPAM_TAGS = [
                      r"(?: ?rip)?")),  # "4rabetrip"
     ("watch free", re.compile(_B + r"(?:watch(?: [a-z0-9]+)* free|free (?:hd|full) (?:movies?|online))" + _E)),
 ]
+# A file that says nothing but "readme" or "password" is a fake too. The whole name: "Password.2019.1080p" is a film.
+_JUNK_NAME = re.compile(r"(?:read ?me(?: first)?|open ?me|click ?here|pass ?words?|instructions?|"
+                        r"how to (?:play|open|watch|download)(?: [a-z]+){0,4}|"
+                        r"(?:install|setup|codecs?|download)(?: (?:me|now|here|first|pack|required))?)"
+                        r"(?: (?:txt|nfo|pdf|html?|[0-9]{3,4}p|[0-9]{1,2}))*")
 # Years a release name states; "1920x1080" is a size, not a year.
 _YEARS = re.compile(_B + r"(19[2-9][0-9]|20[0-4][0-9])" + _E + r"(?! ?x ?[0-9])")
 # Subtitles burned into the picture. Not a cinema recording, often on early releases.
@@ -158,7 +163,7 @@ class Quality:
     channels: Optional[str] = None        # e.g. "7.1"
     cam: Optional[str] = None             # cinema-recording tag found: "CAM" | "TS" | "TC" | "PDVD"
     hardsub: Optional[str] = None         # burned-in subtitles: "KORSUB" | "HC"
-    spam: Optional[str] = None            # "betting" | "watch free"
+    spam: Optional[str] = None            # "betting" | "watch free" | "junk name"
     years: List[int] = field(default_factory=list)     # years the name states
     other_year: Optional[int] = None      # movie: the name states this year, not the film's
     warnings: List[str] = field(default_factory=list)  # e.g. "conflicting resolution"
@@ -225,6 +230,13 @@ def _cam(text):
     return None
 
 
+def _is_junk_name(base, text):
+    """base: the file's own name; text: the same without the titles' words. Both, so that neither a film called
+    "Password" nor "Dune - Download" is junk."""
+    whole = " ".join(re.findall(r"[^\W_]+", base.lower()))  # letters of every alphabet
+    return bool(_JUNK_NAME.fullmatch(whole) and _JUNK_NAME.fullmatch(text))
+
+
 def parse(name, titles=None):
     """A Quality for one release or file name. Never raises: anything that is not
     a non-empty string gives an empty Quality. titles: the movie/show/episode names,
@@ -242,7 +254,7 @@ def parse(name, titles=None):
     _source(text, q)
     q.cam = _cam(text)
     q.hardsub = _first(HARDSUB_TAGS, text)
-    q.spam = _first(SPAM_TAGS, text)
+    q.spam = _first(SPAM_TAGS, text) or ("junk name" if _is_junk_name(base, text) else None)
     q.years = sorted({int(y) for y in _YEARS.findall(text)})
     hdr = _all(HDR_TAGS, text)
     if len(hdr) > 1 and "HDR" in hdr:

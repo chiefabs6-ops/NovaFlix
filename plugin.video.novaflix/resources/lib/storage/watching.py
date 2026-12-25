@@ -26,14 +26,16 @@ class WatchHistory:
             conn.close()
 
     def save_position(self, media_type, tmdb_id, season, episode, position_s, duration_s):
-        """Store progress; returns True when the episode or movie is now watched."""
+        """Store progress; returns True when the episode or movie is now watched. Opened again for under a minute,
+        everything stays as it was, its place in Continue Watching too: that was not watching."""
         watched = bool(duration_s) and position_s >= WATCHED_AT * duration_s
         resume = 0 if watched or position_s < MIN_RESUME_S else position_s
         self._run(
             "INSERT INTO watch_history (media_type, tmdb_id, season, episode, position_s, duration_s, watched, "
             "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(media_type, tmdb_id, season, episode) DO UPDATE "
             "SET position_s = excluded.position_s, duration_s = excluded.duration_s, "
-            "watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at",
+            "watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at "
+            "WHERE excluded.watched = 1 OR excluded.position_s > 0",
             (media_type, int(tmdb_id), int(season), int(episode), float(resume), float(duration_s or 0),
              int(watched), _clock()))
         return watched
@@ -48,6 +50,10 @@ class WatchHistory:
 
     def mark_many(self, media_type, tmdb_id, numbers, watched=True):
         """Manual mark of many (season, episode) at once: one connection, one transaction."""
+        numbers = sorted((int(s), int(e)) for s, e in numbers)
+        # Each row 1 ms later than the one before, none in the future: the title page and Continue
+        # Watching take a show's newest row, which must be the last episode.
+        start = _clock() - len(numbers) / 1000
         conn = db.open_user_db(self._directory)
         try:
             conn.execute("BEGIN")
@@ -55,7 +61,8 @@ class WatchHistory:
                 "INSERT INTO watch_history (media_type, tmdb_id, season, episode, position_s, duration_s, watched, "
                 "updated_at) VALUES (?, ?, ?, ?, 0, 0, ?, ?) ON CONFLICT(media_type, tmdb_id, season, episode) "
                 "DO UPDATE SET position_s = 0, watched = excluded.watched, updated_at = excluded.updated_at",
-                [(media_type, int(tmdb_id), int(s), int(e), int(bool(watched)), _clock()) for s, e in numbers])
+                [(media_type, int(tmdb_id), s, e, int(bool(watched)), start + n / 1000)
+                 for n, (s, e) in enumerate(numbers)])
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -101,23 +108,18 @@ class WatchHistory:
                          "WHERE media_type = ? AND tmdb_id = ?", (media_type, int(tmdb_id)))
         return rows[0] if rows else (None, None)
 
-    def continue_watching(self, limit=50):
-        """Started titles, most recent first: the latest history row of each title plus its saved title."""
-        rows = self._run(
+    def continue_watching(self, limit=500):
+        """Started titles, most recent first: the latest history row of each title plus its saved title.
+        A row that is neither watched nor has a resume point (under a minute, or marked unwatched) does not
+        count. Finished titles are in it too (the caller leaves them out), so the limit is far above what
+        anyone has."""
+        rows = self._run(  # one pass: SQLite takes a group's other columns from the row that has its MAX()
             "SELECT h.media_type, h.tmdb_id, p.title, p.poster, p.backdrop, p.year, h.season, h.episode, "
-            "h.position_s, h.duration_s, h.watched, h.updated_at FROM watch_history h JOIN title_prefs p "
-            "ON p.media_type = h.media_type AND p.tmdb_id = h.tmdb_id WHERE p.title IS NOT NULL AND h.updated_at = "
-            "(SELECT MAX(updated_at) FROM watch_history WHERE media_type = h.media_type AND tmdb_id = h.tmdb_id) "
-            "ORDER BY h.updated_at DESC LIMIT ?", (int(limit),))
+            "h.position_s, h.duration_s, h.watched, h.newest FROM (SELECT media_type, tmdb_id, season, episode, "
+            "position_s, duration_s, watched, MAX(updated_at) AS newest FROM watch_history "
+            "WHERE watched = 1 OR position_s > 0 GROUP BY media_type, tmdb_id) h JOIN title_prefs p "
+            "ON p.media_type = h.media_type AND p.tmdb_id = h.tmdb_id WHERE p.title IS NOT NULL "
+            "ORDER BY h.newest DESC LIMIT ?", (int(limit),))
         keys = ("media_type", "tmdb_id", "title", "poster", "backdrop", "year", "season", "episode", "position_s",
                 "duration_s", "watched", "updated_at")
-        out, seen = [], set()
-        for row in rows:
-            item = dict(zip(keys, row))
-            ident = (item["media_type"], item["tmdb_id"])
-            if ident in seen:
-                continue  # two rows with the same timestamp
-            seen.add(ident)
-            item["watched"] = bool(item["watched"])
-            out.append(item)
-        return out
+        return [dict(zip(keys, row), watched=bool(row[10])) for row in rows]

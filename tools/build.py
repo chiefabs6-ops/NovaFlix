@@ -1,11 +1,13 @@
 """Package NovaFlix and build its Kodi repository (DEC-038, DEC-039, architecture §13).
 
 Usage:
-  .venv\\Scripts\\python tools\\build.py [out_dir]   # plugin zip only (dev installs)
+  .venv\\Scripts\\python tools\\build.py [out_dir [name]]   # plugin zip only (dev installs); name makes
+      # a test zip's own file name, <id>-<version>-<name>.zip: Kodi does not reinstall a zip with the same name
   .venv\\Scripts\\python tools\\build.py release      # checks + repository in dist/repo
   .venv\\Scripts\\python tools\\build.py publish      # mirror dist/repo to the Pages repo and push
 
 `release` runs, in order, stopping at the first failure:
+  0. only committed files in the add-on folders (everything there is packed)
   1. secret scan of both add-ons and of the git history (SEC-01, SEC-02, SEC-14)
   2. the test suite
   3. version check: a version already in the repository may not change content
@@ -98,10 +100,11 @@ def _zip_bytes(addon_id):
     return buffer.getvalue()
 
 
-def build_zip(out_dir=None, addon_id=ADDON_ID):
+def build_zip(out_dir=None, addon_id=ADDON_ID, suffix=None):
     out_dir = out_dir or os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
-    zip_path = os.path.join(out_dir, f"{addon_id}-{read_version(addon_id)}.zip")
+    name = f"{addon_id}-{read_version(addon_id)}" + (f"-{suffix}" if suffix else "")
+    zip_path = os.path.join(out_dir, name + ".zip")
     with open(zip_path, "wb") as f:
         f.write(_zip_bytes(addon_id))
     return zip_path
@@ -157,6 +160,37 @@ def check_repo_url():
         raise ReleaseError("repository must be served over HTTPS (SEC-14)")
 
 
+def check_only_tracked():
+    """Everything in an add-on folder is packed, so only committed files may be there: no stray file (a log, a
+    database, .env) and no half-finished change."""
+    status = subprocess.run(["git", "status", "--porcelain", "--ignored", "--untracked-files=all", "--", *ADDONS],
+                            cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    changed = [(line[:2], line[3:].strip('"')) for line in status.splitlines()]
+    changed = [(code, path) for code, path in changed
+               if not path.endswith(EXCLUDED_SUFFIXES) and not any(f"{d}/" in path for d in EXCLUDED_DIRS)]
+    stray = [path for code, path in changed if code in ("??", "!!")]
+    if stray:
+        raise ReleaseError("files not in git would be packed: " + ", ".join(stray))
+    if changed:
+        raise ReleaseError("uncommitted changes would be packed: " + ", ".join(path for _, path in changed))
+
+
+def check_published(repo_dir, pages_dir):
+    """A version that is already online never changes (devices that have it would not see the difference) and only
+    leaves the site the way `prune` drops it: older than all the versions kept."""
+    for addon_id in ADDONS:
+        online = _versions_in(os.path.join(pages_dir, addon_id), addon_id)
+        kept = _versions_in(os.path.join(repo_dir, addon_id), addon_id)
+        for version in online:
+            name = os.path.join(addon_id, f"{addon_id}-{version}.zip")
+            if version in kept and _read(os.path.join(repo_dir, name)) != _read(os.path.join(pages_dir, name)):
+                raise ReleaseError(f"{addon_id} {version} is online with different content: bump the version")
+        lost = [v for v in online if v not in kept
+                and not (len(kept) >= KEEP_VERSIONS and _version_key(v) < _version_key(kept[0]))]
+        if lost:
+            raise ReleaseError(f"{addon_id} {', '.join(lost)} would disappear online: dist/repo is incomplete")
+
+
 def run_tests():
     result = subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=ROOT)
     if result.returncode:
@@ -167,6 +201,11 @@ def run_tests():
 
 def _version_key(version):
     return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[.\-+]", version))
+
+
+def _read(path):
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def _sha256(data):
@@ -280,6 +319,8 @@ def copy_pages(repo_dir):
 def release(repo_dir=None, tests=True, history=True):
     repo_dir = repo_dir or os.path.join(ROOT, "dist", "repo")
     check_repo_url()
+    if history:
+        check_only_tracked()
     problems = scan_packages() + (scan_history() if history else [])
     if problems:
         raise ReleaseError("possible secrets found:\n  " + "\n  ".join(problems))
@@ -313,6 +354,7 @@ def publish(repo_dir=None, pages_dir=None, message=None):
         _git(pages_dir, "pull", "--ff-only", "-q")
     else:
         _git(ROOT, "clone", "-q", PAGES_GIT, pages_dir)
+    check_published(repo_dir, pages_dir)
     for folder, dirs, files in os.walk(pages_dir, topdown=True):
         dirs[:] = [d for d in dirs if d != ".git"]
         for name in files:
@@ -344,4 +386,4 @@ if __name__ == "__main__":
             sys.exit(f"release stopped: {exc}")
         print(os.path.join(ROOT, "dist", "repo"))
     else:
-        print(build_zip(sys.argv[1] if len(sys.argv) > 1 else None))
+        print(build_zip(sys.argv[1] if len(sys.argv) > 1 else None, suffix=sys.argv[2] if len(sys.argv) > 2 else None))

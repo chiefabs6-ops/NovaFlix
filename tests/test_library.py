@@ -202,3 +202,51 @@ def test_title_from_a_newer_cache_entry_loads():
     data = media.title_from(fixture("tmdb/movie_438631.json"), media.MOVIE).to_dict()
     data["field_from_the_future"] = 1
     assert media.Title.from_dict(data).tmdb_id == 438631
+
+
+# -- seasons without dates --------------------------------------------------------------------------
+
+def _undated_season_2(last_aired_season):
+    s2 = copy.deepcopy(fixture("tmdb/tv_1396_season_2.json"))
+    for e in s2["episodes"]:
+        e["air_date"] = None
+    show = breaking_bad(seasons={1, 2})
+    show["last_episode_to_air"] = {"season_number": last_aired_season, "episode_number": 7, "air_date": "2008-03-09"}
+    (FakeNet().route("/3/tv/1396/season/1", fixture("tmdb/tv_1396_season_1.json"))
+     .route("/3/tv/1396/season/2", s2).route("/3/tv/1396", show))
+    lib = Library(token=TOKEN)
+    return lib, lib.title(media.TV, 1396)
+
+
+def test_undated_season_after_the_last_aired_one_is_announced_not_aired():
+    lib, title = _undated_season_2(last_aired_season=1)
+    assert lib.episodes(title, 2) == []
+    assert lib.next_episode(title, 1, 7) is None
+
+
+def test_undated_season_of_a_show_without_any_dates_is_still_listed():
+    s2 = copy.deepcopy(fixture("tmdb/tv_1396_season_2.json"))
+    for e in s2["episodes"]:
+        e["air_date"] = None
+    FakeNet().route("/3/tv/1396/season/2", s2)
+    title = media.Title(media_type="tv", tmdb_id=1396, title="x", seasons=[media.SeasonRef(number=2)])
+    assert len(Library(token=TOKEN).episodes(title, 2)) == len(s2["episodes"])
+
+
+def test_next_episode_looks_past_an_empty_season():
+    show = breaking_bad(seasons={1, 2})
+    show["seasons"].append(dict(show["seasons"][0], season_number=3))
+    s3 = copy.deepcopy(fixture("tmdb/tv_1396_season_2.json"))
+    for e in s3["episodes"]:
+        e["season_number"] = 3
+    (FakeNet().route("/3/tv/1396/season/1", fixture("tmdb/tv_1396_season_1.json"))
+     .route("/3/tv/1396/season/2", {"episodes": []}).route("/3/tv/1396/season/3", s3).route("/3/tv/1396", show))
+    lib = Library(token=TOKEN)
+    assert lib.next_episode(lib.title(media.TV, 1396), 1, 7) == (3, 1)
+
+
+def test_next_episode_passes_over_watched_ones_into_the_next_season():
+    bb_net(seasons={1, 2})
+    lib = Library(token=TOKEN)
+    watched = {(1, 4), (1, 5), (1, 6), (1, 7), (2, 1)}
+    assert lib.next_episode(lib.title(media.TV, 1396), 1, 3, watched=watched) == (2, 2)

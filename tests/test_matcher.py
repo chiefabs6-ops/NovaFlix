@@ -215,3 +215,174 @@ def test_pick_file_keeps_files_named_like_extras():
 def test_prologue_is_an_extra_unless_it_is_the_title():
     assert parse("The.Odyssey.Prologue.2025.IMAX.2D.4K.ProRes.4444.mov").is_extra
     assert not parse("Prologue.2026.1080p.WEB-DL.mkv", ["Prologue"]).is_extra
+
+
+# -- episode numbers in mainstream names ----------------------------------------------------------
+
+# (name, titles, season, episode, expected)
+EPISODE_CASES = [
+    # an episode title that starts with a number is not a range
+    ("House - S04E03 - 97 Seconds.mkv", ["House", "97 Seconds"], 4, 3, True),
+    ("House - S04E03 - 97 Seconds.mkv", ["House", "Games"], 4, 9, False),
+    ("House.S04E03-97.Seconds.mkv", ["House", "Games"], 4, 9, False),
+    ("Breaking Bad - S02E09 - 4 Days Out.mkv", ["Breaking Bad", "4 Days Out"], 2, 9, True),
+    ("Breaking.Bad.S02E09-4.Days.Out.mkv", ["Breaking Bad"], 2, 9, True),
+    ("24 - S01E13 - 12.00 P.M. - 1.00 P.M.mkv", ["24"], 1, 13, True),
+    ("24.S01E01-12.00.AM.mkv", ["24"], 1, 3, False),
+    ("24 - S01E05 - 4-00 A.M. - 5-00 A.M..mkv", ["24"], 1, 5, True),
+    ("Battlestar Galactica (2004) - S01E01 - 33.mkv", ["Battlestar Galactica", "33"], 1, 1, True),
+    ("Battlestar Galactica (2004) - S01E01 - 33 (1080p BluRay x265).mkv", ["Battlestar Galactica", "Water"], 1, 2, False),
+    ("The X-Files - S03E10 - 731.mkv", ["The X-Files"], 3, 10, True),
+    ("The Simpsons - S07E21 - 22 Short Films About Springfield.mkv", ["The Simpsons"], 7, 22, False),
+    # several episodes in one file or pack, however they are written
+    ("Show.S01E01-E03.1080p.mkv", ["Show"], 1, 2, True), ("Show.S01E01-03.1080p.mkv", ["Show"], 1, 2, True),
+    ("Show S01E01 - E03.mkv", ["Show"], 1, 3, True), ("Show S01E01 – E03.mkv", ["Show"], 1, 3, True),
+    ("Show.S01E01-E03.1080p.mkv", ["Show"], 1, 4, False), ("Show.S1E9-10.mkv", ["Show"], 1, 10, True),
+    ("Show.S01E01.E02.1080p.mkv", ["Show"], 1, 2, True), ("Show.S01E01+E02.1080p.mkv", ["Show"], 1, 2, True),
+    ("Show.S01E01-S01E02.1080p.mkv", ["Show"], 1, 2, True), ("Show.S01E01.S01E02.1080p.mkv", ["Show"], 1, 2, True),
+    ("Show.S01E01E02E03.1080p.mkv", ["Show"], 1, 3, True), ("Show.S01E01-E02-E03.mkv", ["Show"], 1, 3, True),
+    ("Show.S01E01E02E03.1080p.mkv", ["Show"], 1, 4, False), ("Show S01E01 & E02.mkv", ["Show"], 1, 2, True),
+    ("Show.S02E01-13.1080p.NF.WEB-DL", ["Show"], 2, 12, True), ("Show.S01E01-S08E22.Complete", ["Show"], 3, 2, None),
+    ("Show.S01E05-1080p.mkv", ["Show"], 1, 5, True),
+    ("Show S01E05 1080p WEB-DL DDP5 1 H 265-NTb.mkv", ["Show"], 1, 5, True),
+    # other spellings
+    ("friends.1x02.720p.bluray.mkv", ["Friends"], 1, 2, True),
+    ("Friends - [1x02] - The Sonogram.avi", ["Friends"], 1, 2, True),
+    ("Friends - 1x02 - The One with the Sonogram.avi", ["Friends"], 1, 3, False),
+    ("Friends 1x23-1x24.avi", ["Friends"], 1, 24, True), ("Show.DDP5.1x264.mkv", ["Show"], 1, 2, None),
+    ("Breaking Bad s02ep3 720p brrip.mkv", ["Breaking Bad"], 2, 3, True), ("Show.S01.E05.mkv", ["Show"], 1, 5, True),
+    ("Show [S01E05] Title [1080p].mkv", ["Show"], 1, 5, True), ("24 Season 3 Episode 5.mkv", ["24"], 3, 5, True),
+    ("1923.S01E05.1080p.WEB.h264.mkv", ["1923"], 1, 5, True),
+    ("9-1-1.S01E05.Point.of.Origin.mkv", ["9-1-1"], 1, 5, True),
+    # the season folder counts
+    ("Cosmos/Season 2/Episode 01.mkv", ["Cosmos"], 1, 1, False),
+    ("Cosmos/Season 2/Episode 01.mkv", ["Cosmos"], 2, 1, True),
+    ("Show/Sezon 2/Show - 05.mkv", ["Show"], 1, 5, False), ("Show S02 1080p/E05 - Title.mkv", ["Show"], 2, 5, True),
+    ("Show S01-S05/Season_03/Show - 05.mkv", ["Show"], 3, 5, True),
+    ("Show Season 1-5/Show - 05.mkv", ["Show"], 3, 5, True),
+    ("Season 1/Show S02E05.mkv", ["Show"], 2, 5, True), ("The 100/Season 1/The 100 - 05.mkv", ["The 100"], 1, 5, True),
+    # season 0, and "Special" in an episode's title
+    ("Doctor.Who.2005.S00E04.Christmas.Special.The.Runaway.Bride.1080p.mkv", ["Doctor Who"], 0, 4, True),
+    ("Sherlock.S00E01.Special.mkv", ["Sherlock"], 0, 1, True),
+    ("Doctor Who Specials S00E04.mkv", ["Doctor Who"], 0, 4, True),
+    ("Doctor Who/Specials/Doctor Who - 04.mkv", ["Doctor Who"], 0, 4, True),
+    ("Doctor Who/Specials/Doctor Who - 04.mkv", ["Doctor Who"], 1, 4, False),
+    ("Downton.Abbey.S02E09.Christmas.Special.1080p.BluRay.mkv", ["Downton Abbey"], 2, 9, True),
+    # an episode's title is no extra, bonus material is
+    ("The.Bear.S01E05.Preview.Night.1080p.mkv", ["The Bear"], 1, 5, True),
+    ("Show.S01E05.The.Menu.mkv", ["Show"], 1, 5, True),
+    ("Show.S01E01.Prologue.1080p.mkv", ["Show"], 1, 1, True),
+    ("Show.S01E05.Free.Sample.mkv", ["Show", "Free Sample"], 1, 5, True),
+    ("Show.S01E05.Trailer.1080p.WEB.mkv", ["Show"], 1, 5, False),
+    ("Featurettes/Show S01E05 On Set.mkv", ["Show"], 1, 5, False),
+]
+
+
+@pytest.mark.parametrize("name,titles,season,episode,expected", EPISODE_CASES,
+                         ids=[f"{c[0][:45]}#{c[2]}x{c[3]}" for c in EPISODE_CASES])
+def test_episode_numbers(name, titles, season, episode, expected):
+    assert matches(parse(name, titles), episode, None, (season, episode)) is expected
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("Breaking.Bad.S01-S02-S03.1080p", None), ("Show S01 + S02 1080p", None), ("Show Seasons 1-5 Complete", None),
+    ("Show Season 1 to 5", None), ("Show S01-05 1080p", None), ("Show S02 Season 2 1080p", 2),
+    ("The Complete Series 1080p", None),
+    ("Show 2 Temporada [1080p]", 2),
+    ("Breaking Bad Season 5 Part 2 1080p", 5), ("Show Series 1-8", None), ("Show Season 1 Disc 3", 1),
+    ("Show 4th Season", 4),
+    ("Во все тяжкие / Breaking Bad / Сезон: 2 / Серии: 1-13", 2),
+])
+def test_season_of_a_pack(name, expected):
+    rel = parse(name)
+    assert rel.season == expected and rel.episode is None
+
+
+@pytest.mark.parametrize("name,title", [
+    ("Aliens.1986.Special.Edition.1080p.BluRay.x265-RARBG.mp4", "Aliens"),
+    ("The.Abyss.1989.SPECIAL.EDITION.2160p.UHD.BluRay.x265-SURCODE.mkv", "The Abyss"),
+    ("Terminator 2 Judgment Day (1991) Special Edition (1080p BluRay).mkv", "Terminator 2: Judgment Day"),
+    ("The.Two.Towers.2002.Special.Extended.Edition.1080p.mkv", "The Two Towers"),
+    ("Alien.1979.Special.Collectors.Edition.mkv", "Alien"),
+    ("Alien.Special.2-Disc.Edition.mkv", "Alien"), ("Brazil.1985.Limited.Ed.1080p.mkv", "Brazil"),
+    ("Aliens (1986) + Extras (1080p BluRay x265 Silence)", "Aliens"),
+    ("Bo.Burnham.Inside.2021.Netflix.Special.1080p.mkv", "Inside"),
+    ("Ghost.in.the.Shell.1995.1080p.x264-SP.mkv", "Ghost in the Shell"), ("Brazil.1985.1080p.x264-ED.mkv", "Brazil"),
+    ("Extras/Extras.S01E02.mkv", "Extras"),
+])
+def test_editions_are_the_film(name, title):
+    assert not parse(name, [title]).is_extra
+
+
+@pytest.mark.parametrize("name", [
+    "Aliens.1986.Trailer.1080p.mkv", "Aliens.1986.sample.mkv", "Aliens/Featurettes/Superior Firepower.mkv",
+    "Aliens.1986.Featurette.mkv",
+    "Aliens Deleted Scenes.mkv", "Aliens.Special.Edition.Trailer.mkv", "Aliens - Behind the Scenes.mkv",
+    "Aliens - The Making of.mkv"])
+def test_bonus_material_of_a_film(name):
+    assert parse(name, ["Aliens"]).is_extra
+
+
+@pytest.mark.parametrize("name,resolution,codec", [
+    ("Dune.2021.1080p.UHD.BluRay.DDP7.1.x264-GRP.mkv", "1080p", "AVC"),
+    ("Movie.4K.Remastered.1080p.BluRay", "1080p", None),
+    ("Movie.2021.UHD.BluRay.HEVC", "2160p", "HEVC"), ("Movie [HBO Max 4K to 1080p HEVC]", "1080p", "HEVC"),
+    ("Show S01E05 1080p AMZN WEB-DL DDP5 1 H 265-NTb.mkv", "1080p", "HEVC"),
+    ("Show S01E05 720p WEB H 264-GRP.mkv", "720p", "AVC")])
+def test_resolution_and_codec(name, resolution, codec):
+    rel = parse(name)
+    assert (rel.resolution, rel.codec) == (resolution, codec)
+
+
+@pytest.mark.parametrize("title,name", [
+    ("Law & Order", "Law.and.Order.S01E05"), ("Law & Order", "Law & Order S01E05"),
+    ("Charlotte's Web", "Charlottes.Web.S01E05"),
+    ("Charlotte's Web", "Charlotte’s Web S01E05"), ("Amélie", "Amelie S01E05"), ("Amelie", "Amélie S01E05"),
+    ("S.W.A.T.", "SWAT.S01E05"), ("Dune: Part Two", "Dune: Part Two S01E05"),
+    ("The Italian Job", "Italian.Job.S01E05")])
+def test_titles_are_found_as_names_write_them(title, name):
+    assert matcher.without_titles(name, title).strip(" .") == "S01E05"
+    assert matcher.without_titles("Outlaw & Orderly S01E05", title) == "Outlaw & Orderly S01E05"
+
+
+# -- season and episode numbers in other languages (Polish first: the owner's files) ----------------------
+
+@pytest.mark.parametrize("name,season,episode", [
+    ("Klan odc. 2021.avi", None, 2021), ("Ranczo odc. 05.avi", None, 5), ("Ranczo - odc 05 - Tytuł.avi", None, 5), ("Ranczo Odcinek 5.avi", None, 5),
+    ("Ranczo.Sezon.1.Odcinek.5.PL.DVDRip.avi", 1, 5), ("Ranczo_Sezon_1_Odc_05.avi", 1, 5),
+    ("Ranczo S01 odc 05.avi", 1, 5),
+    ("Ranczo (S01 odc.05).avi", 1, 5), ("Ranczo [odc. 05].avi", None, 5), ("Ranczo s.1 odc.5.avi", 1, 5),
+    ("Ranczo odcinek 5 sezon 1.avi", 1, 5), ("Ranczo 1 sezon 5 odcinek.avi", 1, 5), ("Ranczo Seria 1 - 05.avi", 1, 5),
+    ("Ranczo Sezon 1/Ranczo odc. 05.avi", 1, 5), ("Ranczo/Seria 1/Odcinek 05.avi", 1, 5),
+    ("24 sezon 3 odcinek 5.avi", 3, 5),
+    ("Ranczo Sezon 1/05. Ranczo.avi", 1, 5), ("Sezon 2/14 - Tytuł.avi", 2, 14), ("Sezon 2/214 - Tytuł.avi", 2, 14),
+    ("Sezon 1/05.avi", 1, 5), ("Season 4/97 Seconds.mkv", 4, None), ("Season 1/24 - Pilot.mkv", 1, None),
+    ("Dark Staffel 2 Folge 5.mkv", 2, 5), ("Elite Temporada 3 Capítulo 5.mkv", 3, 5),
+    ("Elite [HDTV][Cap.305].avi", 3, 5),
+    ("Elite 2ª Temporada Capitulo 05.mkv", 2, 5), ("Lupin Saison 2 Épisode 5.mkv", 2, 5),
+    ("Suburra Stagione 2 Puntata 5.mkv", 2, 5),
+    ("Suburra Stagione 2 Episodio 5.mkv", 2, 5), ("Most 1. série 5. díl.avi", 1, 5),
+    ("Most 1. série/Most díl 05.avi", 1, 5),
+    ("Бригада 1 сезон 5 серия.avi", 1, 5), ("Сезон 1/Бригада Серия 05.avi", 1, 5),
+    ("Show S02E03 - Episode 13.mkv", 2, 3), ("Ranczo S02E03 Odcinek 13.avi", 2, 3)])  # there it is the title
+def test_written_out_numbers(name, season, episode):
+    rel = parse(name, ["24"])
+    assert (rel.season, rel.episode, rel.episode_range) == (season, episode, None)
+
+
+@pytest.mark.parametrize("name,season,episodes", [
+    ("Ranczo Sezon 1 odc 1-13", 1, (1, 13)), ("Ranczo Odc 5-6.avi", None, (5, 6)),
+    ("Ranczo odcinki 1 - 13", None, (1, 13)),
+    ("Show Season 5 (Episodes 9-16) 1080p", 5, (9, 16)), ("Elite [Cap.305_306].avi", 3, (5, 6)),
+    ("Во все тяжкие / Breaking Bad / Сезон: 2 / Серии: 1-13 из 13", 2, (1, 13)), ("Show S05 (E09-E16)", 5, (9, 16)),
+    ("Show 5x13_14.mkv", 5, (13, 14)), ("Show 5x13+14.avi", 5, (13, 14)), ("Show.S05E13_14_720p.mkv", 5, (13, 14)),
+    ("Show S05E13&14.mkv", 5, (13, 14)), ("Show S05E13 and E14.mkv", 5, (13, 14)), ("Show.S05E1314.mkv", 5, (13, 14)),
+    ("Ranczo sezony 1-10", None, None), ("Ranczo Seria 1-10", None, None), ("Ranczo cały sezon 1", 1, None),
+    ("Ranczo Sezon 1 (13 odc.)", 1, None), ("Ranczo 10 sezonów", None, None), ("Show_S01E05_10bit.mkv", 1, None)])
+def test_written_out_ranges(name, season, episodes):
+    rel = parse(name)
+    assert (rel.season, rel.episode_range) == (season, episodes)
+
+
+def test_a_polish_trailer_is_an_extra():
+    assert parse("Ranczo S01E05 zwiastun.avi").is_extra and not parse("Ranczo S01E05 Zwiastun burzy.avi").is_extra

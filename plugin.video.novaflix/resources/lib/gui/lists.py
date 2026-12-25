@@ -214,8 +214,9 @@ def _continue_cards(network, limit=None):
     library = Library()
     online = network and library.has_token
     today = datetime.date.today()
+    history = WatchHistory(paths.profile_dir())
     out = []
-    for row in WatchHistory(paths.profile_dir()).continue_watching():
+    for row in history.continue_watching():
         next_ref, upcoming = None, None
         if row["watched"] and row["media_type"] == media.MOVIE:
             continue
@@ -224,12 +225,15 @@ def _continue_cards(network, limit=None):
             try:
                 if title is None:
                     raise errors.NovaFlixError("no details")
-                next_ref = library.next_episode(title, row["season"], row["episode"])
-            except errors.NovaFlixError as exc:
+                states = history.states(row["media_type"], row["tmdb_id"])
+                next_ref = library.next_episode(title, row["season"], row["episode"],
+                                                watched={ref for ref, state in states.items() if state[2]})
+            except Exception as exc:  # noqa: BLE001 - one bad title never empties the row
                 log.warning(f"continue watching: next of {row['media_type']}:{row['tmdb_id']} unknown: {exc}")
                 next_ref = ()  # unknown: open the title page
             else:
-                if next_ref is None:
+                row, next_ref = _started(row, next_ref, states)
+                if next_ref is None and row["watched"]:
                     upcoming = _next_air(title, row)
                     if upcoming is None:
                         continue  # caught up
@@ -248,6 +252,14 @@ def _continue_cards(network, limit=None):
         if limit and len(out) >= limit:
             break  # Home shows a row's first cards only: the rest is never read
     return out
+
+
+def _started(row, next_ref, states):
+    """The episode after a watched one that was started before: go on there, not at its beginning."""
+    position, duration, _ = states.get(tuple(next_ref or ()), (0, 0, False))
+    if not position:
+        return row, next_ref
+    return dict(row, season=next_ref[0], episode=next_ref[1], position_s=position, duration_s=duration, watched=False), None
 
 
 def _continue_title(library, row, online):
@@ -274,7 +286,11 @@ def _continue_kind(row, next_ref, upcoming):
 
 def _air_date(library, title, ref):
     """The episode's air date from the saved season (never the network); None when not saved."""
-    episodes = library.cached_season_episodes(title, ref[0]) or []
+    try:
+        episodes = library.cached_season_episodes(title, ref[0]) or []
+    except Exception as exc:  # noqa: BLE001 - costs this card its tag, never the whole row
+        log.warning(f"continue watching: season {ref[0]} of {title.key}: {type(exc).__name__}: {exc}")
+        return None
     return next((e.air_date for e in episodes if e.number == ref[1]), None)
 
 
@@ -386,9 +402,10 @@ def _client():
 
 def _service_torrents(text):
     from resources.lib.debrid import service
+    from resources.lib.debrid.resolver import account_torrents
     client = _client()
     rows = [cards.tile(text(30154), ("magnet",), icon="add_link")]
-    for t in client.torrents():
+    for t in account_torrents(client):
         if t.get("status") == "downloaded":
             rows.append(cards.tile(t.get("filename") or "?", ("grid", f"torbox:{t['id']}"), icon="folder"))
     return Page(text(30011) % service.label(), rows)
@@ -401,5 +418,5 @@ def _service_files(torrent_id):
         path = (f.get("path") or "").lstrip("/")
         if f.get("selected") and VIDEO.search(path):
             url = router.build_url("rd/play", torrent=info.get("id"), file=f.get("id"))
-            rows.append(cards.tile(path, ("plugin_play", url), icon="movie"))
+            rows.append(cards.tile(path.rsplit("/", 1)[-1], ("plugin_play", url), icon="movie"))
     return Page(info.get("filename") or "", rows)

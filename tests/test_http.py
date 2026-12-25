@@ -1,6 +1,9 @@
 import gzip
 import json
 import socket
+import urllib.error
+import urllib.request
+from http.client import IncompleteRead
 
 import pytest
 
@@ -191,3 +194,98 @@ def test_rate_limiter_raises_when_wait_too_long(monkeypatch):
 def test_default_rate_limits_match_design():
     assert http.RATE_LIMITS["api.themoviedb.org"] == 120
     assert http.DEFAULT_RATE_LIMIT == 60
+
+
+def test_rate_limiter_is_safe_across_threads(monkeypatch):
+    """Two threads must never both take the last slot: the window never holds more than the limit."""
+    import collections
+    import threading
+    import time
+    limit = 5
+    overfull = []
+
+    class Watched(collections.deque):
+        def append(self, value):
+            super().append(value)
+            if len(self) > limit:
+                overfull.append(len(self))
+
+    now = [1000.0]
+
+    def clock():
+        time.sleep(0.0005)  # make a thread switch between the check and the append likely
+        return now[0]
+
+    def fake_sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(http, "_history", collections.defaultdict(Watched))
+    monkeypatch.setattr(http, "_clock", clock)
+    monkeypatch.setattr(http, "_sleep", fake_sleep)
+    monkeypatch.setattr(http, "MAX_LIMITER_WAIT", 1000)
+    monkeypatch.setitem(http.RATE_LIMITS, "limited.example.com", limit)
+    errors_seen = []
+
+    def go():
+        try:
+            http._wait_for_rate_limit("limited.example.com")
+        except Exception as exc:
+            errors_seen.append(exc)
+
+    threads = [threading.Thread(target=go) for _ in range(40)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert errors_seen == [] and overfull == []
+
+
+# -- cut-off and broken answers ---------------------------------------------------------------------
+
+GZIP = {"Content-Encoding": "gzip"}
+
+
+@pytest.mark.parametrize("bad", [
+    (200, GZIP, gzip.compress(b'{"a":1}' * 50)[:-12]),           # EOFError
+    (200, GZIP, gzip.compress(b"x")[:10] + b"\xff" * 8),          # zlib.error
+    IncompleteRead(b"x", 10),
+    (200, {}, b"<html>log in to the Wi-Fi</html>"),
+], ids=["cut gzip", "broken gzip", "IncompleteRead", "not JSON"])
+def test_broken_answer_is_retried_for_get(sleeps, bad):
+    t = use(FakeTransport(bad, ok({"a": 1})))
+    assert http.get("https://api.example.com/x").json() == {"a": 1}
+    assert len(t.calls) == 2
+
+
+@pytest.mark.parametrize("bad", [(200, GZIP, gzip.compress(b"{}")[:-4]), IncompleteRead(b"x", 10)])
+def test_broken_answer_is_a_network_error(sleeps, bad):
+    t = use(FakeTransport(bad, bad, bad))
+    with pytest.raises(errors.NetworkError):
+        http.get("https://api.example.com/x")
+    assert len(t.calls) == 3
+    use(FakeTransport(bad))
+    with pytest.raises(errors.NetworkError):
+        http.post("https://api.example.com/x")
+
+
+def test_post_answer_that_is_not_json_is_a_network_error():
+    use(FakeTransport((200, {}, b"<html>")))
+    with pytest.raises(errors.NetworkError):
+        http.post("https://api.example.com/x").json()
+
+
+# -- redirects ----------------------------------------------------------------------------------------
+
+def redirect(to):
+    request = urllib.request.Request("https://api.example.com/x", headers={"Authorization": "Bearer T"})
+    return http._Redirects().redirect_request(request, None, 302, "", {}, to)
+
+
+def test_redirect_never_leaves_https():
+    with pytest.raises(urllib.error.URLError):
+        redirect("http://api.example.com/y")
+
+
+def test_redirect_keeps_the_login_only_on_its_own_host():
+    assert redirect("https://api.example.com/y").headers["Authorization"] == "Bearer T"
+    assert "Authorization" not in redirect("https://other.example/y").headers

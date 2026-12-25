@@ -34,11 +34,15 @@ class Player:
     time = 0.0
     total = 0.0
     seeks = []
+    played = []            # (url, listitem) given to play()
     stops = 0
     stop_closes = True     # False: stop() is asked for but the player keeps playing
 
     def __init__(self):
         pass
+
+    def play(self, item="", listitem=None, windowed=False, startpos=-1):
+        Player.played.append((item, listitem))
 
     def isPlayingVideo(self):
         return Player.playing
@@ -82,6 +86,11 @@ def executeJSONRPC(payload):
     return json.dumps({"jsonrpc": "2.0", "id": request.get("id"), "result": result})
 
 
+def getLocalizedString(string_id):
+    """Kodi's own strings."""
+    return {16026: "Playback failed"}.get(string_id, "")
+
+
 def getInfoLabel(name):
     return info_labels.get(name, "")
 
@@ -107,5 +116,6 @@ def reset():
     info_labels.clear()
     Player.playing, Player.time, Player.total = False, 0.0, 0.0
     Player.seeks = []
+    Player.played = []
     Player.stops, Player.stop_closes = 0, True
     Monitor.waits_before_abort = 0

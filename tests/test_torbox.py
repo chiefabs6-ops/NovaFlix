@@ -34,13 +34,15 @@ STREAM = "https://store-001.weur.tb-cdn.st/zip/ABC?token=XYZ"
 
 
 class FakeTorBox:
-    def __init__(self, cached=(HASH,), finished=True, create_error=None, failed=False, empty_link=False):
+    def __init__(self, cached=(HASH,), finished=True, create_error=None, failed=False, empty_link=False, unlisted=0):
+        self.unlisted = unlisted  # mylist?id answers 404 this many times after createtorrent (AniVerse live 2026-11-07)
         self.failed = failed
         self.empty_link = empty_link
         self.cached_hashes = set(cached)
         self.finished = finished
         self.create_error = create_error
         self.torrents = {}
+        self.broken = {}  # path -> HTTP status it answers with, e.g. {"/torrents/checkcached": 500}
         self.calls = []
         http.set_transport(self)
 
@@ -53,6 +55,8 @@ class FakeTorBox:
         def ok(data):
             return 200, {}, json.dumps({"success": True, "detail": "ok", "data": data}).encode()
 
+        if path in self.broken:
+            return self.broken[path], {}, json.dumps({"success": False, "error": None, "detail": "no"}).encode()
         if path == "/torrents/checkcached":
             hashes = query.split("hash=")[1].split("&")[0].split("%2C")
             return ok({h: {"name": "x", "size": 1, "hash": h, "files": [{"id": 0, "name": f"x/{FILE_NAME}"}]}
@@ -72,8 +76,16 @@ class FakeTorBox:
             return ok({"torrent_id": tid, "hash": HASH, "auth_id": "x"})
         if path == "/torrents/mylist":
             if "id=" in query:
-                return ok(self.torrents[int(query.split("id=")[1].split("&")[0])])
-            return ok(list(self.torrents.values()))
+                if self.unlisted > 0:
+                    self.unlisted -= 1
+                    return 404, {}, json.dumps({"success": False, "error": None, "detail": "not found"}).encode()
+                found = self.torrents.get(int(query.split("id=")[1].split("&")[0]))
+                if found is None:
+                    return 404, {}, json.dumps({"success": False, "error": None, "detail": "not found"}).encode()
+                return ok(found)
+            asked = dict(part.split("=") for part in query.split("&"))
+            first = int(asked.get("offset", 0))
+            return ok(list(self.torrents.values())[first:first + int(asked["limit"])])
         if path == "/torrents/requestdl":
             assert f"token={KEY}" in query and "file_id=1" in query
             return ok(None if self.empty_link else STREAM)
@@ -91,6 +103,43 @@ class FakeTorBox:
 @pytest.fixture(autouse=True)
 def torbox_active():
     xbmcaddon.settings.update(torbox_api_key=KEY, torrentio_enabled=True)
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    from resources.lib.debrid import resolver
+    clock = iter(range(0, 10_000, 3))
+    monkeypatch.setattr(resolver, "_sleep", lambda s: None)
+    monkeypatch.setattr(resolver, "_clock", lambda: next(clock))
+
+
+def _added(fake):
+    return TorBox(KEY).add_magnet("magnet:?xt=urn:btih:" + HASH)
+
+
+def test_torrent_not_listed_yet_right_after_adding_is_asked_again(no_wait):
+    # AniVerse stick 2026-11-07: createtorrent, then mylist?id 404 a second later, shown as an internet error.
+    from resources.lib.debrid import resolver
+    fake = FakeTorBox(unlisted=2)
+    info = resolver._wait_for_files(TorBox(KEY), _added(fake))
+    assert info["files"]
+    assert sum(1 for _, p, q, _ in fake.calls if p == "/torrents/mylist" and "id=" in q) == 3
+
+
+def test_torrent_never_listed_gives_up_with_the_404(no_wait):
+    from resources.lib.debrid import resolver
+    fake = FakeTorBox(unlisted=999)
+    with pytest.raises(errors.HttpError) as caught:
+        resolver._wait_for_files(TorBox(KEY), _added(fake))
+    assert caught.value.status == 404
+
+
+def test_service_error_is_not_called_an_internet_problem():
+    router.report_error(errors.HttpError("TorBox 404", 404), "play")
+    message = xbmcgui.notifications[-1][1]
+    assert "internet" not in message and "HTTP 404" in message
+    router.report_error(errors.NetworkError("no answer"), "play")
+    assert "internet" in xbmcgui.notifications[-1][1]
 
 
 def test_service_factory_picks_torbox_with_key():

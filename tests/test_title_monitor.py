@@ -73,7 +73,7 @@ def test_up_next_crosses_season(mon):
     dialog.onClick(9000)
     mon.onPlayBackStopped()
     mon.tick(1)
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
 
 
 def test_no_up_next_after_last_aired(mon):
@@ -98,7 +98,7 @@ def test_title_playback_error_offers_watch_url(mon):
     tmdb_net()
     start(mon, {"type": "tv", "id": 1396, "season": 2, "episode": 3})
     mon.onPlayBackError()
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=3)"
 
 
 def test_end_episode_returns_to_title_page(mon):

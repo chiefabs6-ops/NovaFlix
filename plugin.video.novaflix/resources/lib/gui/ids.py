@@ -13,8 +13,9 @@ HERO_FOCUS = (201, 202, 203, 204)
 HOME_ROWS = (300, 310, 320, 330)
 HOME_RETRY = 340
 GRID = 400               # title pages: two rows under the focused-title peek
-GRID_TILES = 401         # tile pages (Search, Genres, My TorBox): the full-height grid
+GRID_TILES = 401         # tile pages (Genres, My TorBox): the full-height grid
 GRIDS = (GRID, GRID_TILES)
+GRID_COLUMNS = {GRID: 8, GRID_TILES: 4}  # cards per row, as the layouts draw them (tests/test_layouts.py)
 GRID_EMPTY_ACTION = 410  # "Browse Trending Now" on an empty personal list
 GENRE_TAB_FILMS = 411    # Genres: Films / Shows tabs
 GENRE_TAB_SHOWS = 412
@@ -49,11 +50,14 @@ MENU_LIST = 720
 PROMPT_BUTTON = 9000
 
 ACTION_BACK = {9, 10, 92}        # parent dir, previous menu, back
+ACTION_SELECT = 7                # OK (Kodi sends it after the click it made)
 ACTION_CONTEXT = {117}           # context menu / hold OK
 ACTION_MOVE_LEFT = 1
 ACTION_MOVE_RIGHT = 2
 ACTION_MOVE_UP = 3
 ACTION_MOVE_DOWN = 4
+ACTION_PAGE_UP = 5
+ACTION_PAGE_DOWN = 6
 ACTION_MOVES = {1, 2, 3, 4, 5, 6}  # left, right, up, down, page up, page down
 
 # Each task that adds a layout adds its entry here.

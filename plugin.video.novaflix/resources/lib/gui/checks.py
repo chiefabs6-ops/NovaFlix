@@ -4,13 +4,12 @@ episode is checked once per screen load; the card's label and action change in p
 arrives. Grids check the rows around the selection as the owner scrolls. One failed check only affects
 its card."""
 
-from resources.lib.gui import cards
+from resources.lib.gui import cards, ids
 from resources.lib.kodi import ui
 from resources.lib.sources import availability
 
-MAX_CHECKS = 20  # cards checked from `start` on; grids check further as the owner scrolls (GRID_AHEAD)
-GRID_COLUMNS = 6
-GRID_AHEAD = 18  # from the selected card's row: the rows on screen and the next one
+MAX_CHECKS = 20  # cards checked from `start` on; grids check further as the owner scrolls (GRID_ROWS)
+GRID_ROWS = 3    # from the selected card's row: the two rows on screen and the next one
 
 
 class AvailabilityChecks:
@@ -28,7 +27,8 @@ class AvailabilityChecks:
     def follow_grid(self, control_id, page_cards, position):
         """The grid selection moved: check the rows around it."""
         if position >= 0:
-            self.watch(control_id, page_cards, position - position % GRID_COLUMNS, GRID_AHEAD)
+            columns = ids.GRID_COLUMNS[control_id]
+            self.watch(control_id, page_cards, position - position % columns, GRID_ROWS * columns)
 
     def watch(self, control_id, page_cards, start=0, count=MAX_CHECKS):
         """Cards were just put into control_id (or the selection moved): apply known results,
@@ -44,7 +44,7 @@ class AvailabilityChecks:
                 self.started.add(card.check)
                 jobs["%s:%d:%d:%d" % card.check] = lambda key=card.check: availability.check(*key)
         if jobs:
-            self.app.loader.start(jobs, self._deliver)
+            self.app.loader.start(jobs, self._deliver, background=True)
 
     def _deliver(self, name, result, error):
         media_type, tmdb_id, season, episode = name.split(":")

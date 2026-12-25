@@ -16,7 +16,10 @@ LANGUAGES = {"en": "English", "ko": "Korean", "ja": "Japanese", "zh": "Chinese",
              "fr": "French", "es": "Spanish", "de": "German", "it": "Italian", "pt": "Portuguese", "pl": "Polish",
              "ru": "Russian", "tr": "Turkish", "sv": "Swedish", "da": "Danish", "no": "Norwegian", "nl": "Dutch",
              "th": "Thai", "ar": "Arabic", "uk": "Ukrainian", "hu": "Hungarian", "cs": "Czech", "ta": "Tamil",
-             "te": "Telugu"}
+             "te": "Telugu", "ml": "Malayalam", "kn": "Kannada", "bn": "Bengali", "pa": "Punjabi", "fi": "Finnish",
+             "is": "Icelandic", "el": "Greek", "ro": "Romanian", "bg": "Bulgarian", "hr": "Croatian", "sr": "Serbian",
+             "sk": "Slovak", "sl": "Slovenian", "lt": "Lithuanian", "lv": "Latvian", "et": "Estonian", "he": "Hebrew",
+             "fa": "Persian", "vi": "Vietnamese", "id": "Indonesian", "ms": "Malay", "tl": "Tagalog"}
 
 
 def language_name(code):
@@ -65,6 +68,7 @@ class Title:
     collection: Optional[tuple] = None   # movie: (collection id, name)
     original_language: Optional[str] = None  # TMDB code, e.g. "en", "ko"
     logo: Optional[str] = None           # title logo image (details only), shown in place of the title text
+    countries: List[str] = field(default_factory=list)  # TMDB codes ("US", "GB"); empty when not known
 
     @property
     def key(self):
@@ -198,6 +202,7 @@ def title_from(data, media_type=None, genre_names=None):
         collection=(collection["id"], collection.get("name")) if isinstance(collection.get("id"), int) else None,
         original_language=data.get("original_language") or None,
         logo=_logo(data),
+        countries=[c for c in data.get("origin_country") or [] if isinstance(c, str)],
     )
 
 

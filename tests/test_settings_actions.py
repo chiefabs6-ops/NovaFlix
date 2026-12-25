@@ -68,3 +68,14 @@ def test_tmdb_settings_category():
     addon = xbmcaddon.Addon()
     assert addon.getLocalizedString(30400) == "TMDB"
     assert "not endorsed or certified by TMDB" in addon.getLocalizedString(30402)
+
+
+def test_clear_cache_never_says_cleared_when_it_was_not(monkeypatch):
+    import sqlite3
+    from resources.lib.storage import cache
+
+    def busy(self):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(cache.Cache, "clear", busy)
+    router.dispatch([BASE + "clear_cache", "-1", ""])
+    assert [n[1] for n in xbmcgui.notifications] == ["The cache is in use and could not be cleared. Try again."]

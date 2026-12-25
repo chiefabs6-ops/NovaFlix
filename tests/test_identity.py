@@ -47,7 +47,7 @@ def _manifest(addon_id):
 
 def test_addon_ids_and_versions():
     found = {_manifest(a).get("id"): _manifest(a).get("version") for a in PACKAGES}
-    assert found == {"plugin.video.novaflix": "0.5.0", "script.novaflix": "0.1.1", "repository.novaflix": "1.0.1"}
+    assert found == {"plugin.video.novaflix": "0.5.1", "script.novaflix": "0.1.1", "repository.novaflix": "1.0.1"}
     imports = {i.get("addon"): i.get("version") for i in _manifest("plugin.video.novaflix").iter("import")}
     assert imports["script.novaflix"] == "0.1.1"
     launcher = open(os.path.join(ROOT, "script.novaflix", "launcher.py"), encoding="utf-8").read()
@@ -102,5 +102,5 @@ def test_every_string_id_in_code_exists():
 
 def test_only_title_routes():
     from resources.lib import router
-    assert set(router.ROUTES) == {"", "settings", "launch", "clear_cache", "watch", "rd/cloud", "rd/torrent",
+    assert set(router.ROUTES) == {"", "settings", "launch", "clear_cache", "watch", "play/ready", "rd/cloud", "rd/torrent",
                                   "rd/play", "rd/add_magnet"}

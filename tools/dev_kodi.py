@@ -10,7 +10,7 @@ Usage (from project root, Kodi installed):
   .venv\\Scripts\\python tools\\dev_kodi.py log          # NovaFlix + error lines from kodi.log
   .venv\\Scripts\\python tools\\dev_kodi.py measure [rounds] [path ...]  # menu open times
 
-KODI_HOST=192.168.1.86 drives the Fire TV stick instead (needs "Allow remote control
+KODI_HOST=<the stick's IP address> drives the Fire TV stick instead (needs "Allow remote control
 from applications on other systems" in Kodi; install/shot/log are PC-only).
 """
 
@@ -30,7 +30,7 @@ KODI_EXE = r"C:\Program Files\Kodi\kodi.exe"
 KODI_DATA = os.path.join(os.environ.get("APPDATA", ""), "Kodi")
 SCREEN_DIR = os.path.join(ROOT, "dist", "screens")
 KODI_HOST = os.environ.get("KODI_HOST", "127.0.0.1")
-MEASURE_PATHS = ["", "continue", "airing", "trending", "popular", "genres", "favourites", "show?id=154587"]
+MEASURE_PATHS = ["rd/cloud"]  # the only plugin:// list left; the other screens are NovaFlix's own windows
 
 
 def rpc(method, params=None, timeout=10):

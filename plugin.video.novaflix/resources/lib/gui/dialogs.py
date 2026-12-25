@@ -1,13 +1,13 @@
 # plugin.video.novaflix/resources/lib/gui/dialogs.py
 """Styled popups (M12) with the same contracts as the Kodi dialogs they replace:
-confirm -> bool, pick_source/menu -> index or -1, Progress -> cancelled/update/wait/close."""
+confirm -> bool (None: Back), pick_source/menu -> index or -1, Progress -> cancelled/update/wait/close."""
 
 import json
 
 import xbmc
 import xbmcgui
 
-from resources.lib.gui import cards, ids, items
+from resources.lib.gui import cards, fill, ids, items
 from resources.lib.kodi import ui
 
 
@@ -22,6 +22,7 @@ class _Modal(xbmcgui.WindowXMLDialog):
 
     def onAction(self, action):
         if action.getId() in ids.ACTION_BACK:
+            ui.hold_back(ui.AFTER_POPUP_S)
             self.close()
 
 
@@ -36,7 +37,8 @@ class _ConfirmWindow(_Modal):
 
 
 def confirm(heading, message, yes=None, no=None, note=""):
-    """yes / no labels default to Yes and No; note is a smaller grey line under the message."""
+    """True, False, or None for Back (no answer given). yes / no labels default to Yes and No; note is a smaller
+    grey line under the message."""
     window = _ConfirmWindow("novaflix-confirm.xml", _path(), "Default", "1080i")
     window.setProperty("heading", heading)
     window.setProperty("message", message)
@@ -45,7 +47,7 @@ def confirm(heading, message, yes=None, no=None, note=""):
     window.setProperty("no", no or ui.string(30253))
     window.setProperty("single", "")
     window.doModal()
-    return bool(window.result)
+    return window.result
 
 
 def message(heading, text, note=""):
@@ -95,8 +97,15 @@ class _SourcesWindow(_Modal):
         self.entries = []      # ListItems of the list
         self.rows_of = []      # list position -> row index, or None for a heading
         self.focus_row = None
+        self.behind = None     # the finding-sources window this list replaces
 
     def onInit(self):
+        behind, self.behind = self.behind, None
+        if behind is not None:
+            behind.close()
+            if behind.pressed_cancel:  # pressed while this list was loading
+                self.close()
+                return
         for control_id, (_, chips, open_at) in self.tab_rows.items():
             control = self.getControl(control_id)
             control.reset()
@@ -127,16 +136,18 @@ class _SourcesWindow(_Modal):
 
     def onAction(self, action):
         action_id = action.getId()
-        if action_id in (ids.ACTION_MOVE_UP, ids.ACTION_MOVE_DOWN) and self.getFocusId() == ids.SOURCES_LIST:
-            # a heading is not a row to stop on: step over it the way the press was going
+        if action_id in ids.ACTION_MOVES and self.getFocusId() == ids.SOURCES_LIST:
+            # a heading is not a row to stop on (nothing on it shows the focus): step over it the way the press was going
             control = self.getControl(ids.SOURCES_LIST)
             position = control.getSelectedPosition()
             if 0 <= position < len(self.rows_of) and self.rows_of[position] is None:
-                step = 1 if action_id == ids.ACTION_MOVE_DOWN else -1
-                if 0 <= position + step < len(self.rows_of):
-                    control.selectItem(position + step)
-                elif self.best is not None:
-                    self.setFocusId(ids.SOURCES_BEST)
+                up = action_id in (ids.ACTION_MOVE_UP, ids.ACTION_PAGE_UP)
+                control.selectItem(position - 1 if up and position else position + 1)  # a heading has a row under it
+                if up and not position:  # the first heading: on to what is above the list, else back to the first row
+                    above = ([ids.SOURCES_BEST] if self.best is not None else []) + [
+                        c for c in (ids.SOURCES_QUALITY, ids.SOURCES_LANGUAGES) if c in self.tab_rows]
+                    if above:
+                        self.setFocusId(above[0])
             return
         super().onAction(action)
 
@@ -161,7 +172,8 @@ class _MenuWindow(_ListWindow):
     list_id = ids.MENU_LIST
 
 
-def pick_source(heading, rows, focus=0, extras=None):
+def pick_source(heading, rows, focus=0, extras=None, behind=None):
+    """behind: the Progress window to close once the list is up, so no press can fall through between the two."""
     window = _SourcesWindow("novaflix-sources.xml", _path(), "Default", "1080i")
     window.setProperty("heading", heading)
     # the title being played, set by views/watch.py while its source list is open
@@ -203,6 +215,7 @@ def pick_source(heading, rows, focus=0, extras=None):
         window.entries.append(items.to_listitem(card))
         window.rows_of.append(row)
     window.focus_row = focus
+    window.behind = behind
     window.doModal()
     return -1 if window.result is None else window.result
 
@@ -228,6 +241,7 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
         super().__init__(*args, **kwargs)
         self.cancelled = False
         self.found_early = False
+        self.moved = False  # an arrow key was pressed
 
     def onInit(self):
         self.setFocusId(ids.PROGRESS_CANCEL)
@@ -241,12 +255,14 @@ class _ProgressWindow(xbmcgui.WindowXMLDialog):
     def onAction(self, action):
         if action.getId() in ids.ACTION_BACK:
             self.cancelled = True
+        elif action.getId() in ids.ACTION_MOVES:
+            self.moved = True
 
 
 class Progress:
     """Same interface as ui._KodiProgress."""
 
-    def __init__(self, heading, message):
+    def __init__(self, heading, message, steps=False):
         self._window = _ProgressWindow("novaflix-progress.xml", _path(), "Default", "1080i")
         self._window.setProperty("heading", heading)
         self._window.setProperty("message", message)
@@ -255,7 +271,7 @@ class Progress:
         self._window.setProperty("art", ui.get_window_property("novaflix.source_art"))
         self._window.setProperty("title", ui.get_window_property("novaflix.source_title"))
         self._window.setProperty("percent", "")
-        self._window.setProperty("mode", "")
+        self._window.setProperty("mode", "steps" if steps else "")
         self._window.setProperty("found_label", "")
         self._window.setProperty("steps_title", ui.string(30561))
         self._steps = []
@@ -263,12 +279,28 @@ class Progress:
             self._window.setProperty(f"stat_{key}", "")
         self._window.show()
         self._monitor = xbmc.Monitor()
+        self._keys()  # onInit (focus on Cancel) runs now, not after set_found() has moved the focus
+
+    def _keys(self):
+        """Kodi keeps this window's key presses in a queue and runs them only while the script waits in Kodi
+        (waitForAbort, sleep, doModal). A search that waits in Python would never see Cancel."""
+        self._monitor.waitForAbort(0.01)  # never 0: that waits for ever
+
+    def heading(self, text):
+        self._window.setProperty("heading", text)
+
+    @property
+    def pressed_cancel(self):
+        """cancelled() without letting Kodi run the waiting key presses first."""
+        return self._window.cancelled
 
     def cancelled(self):
+        self._keys()
         return self._window.cancelled
 
     def found_early(self):
         """True once "Show what's found" was pressed: stop waiting, keep what was found."""
+        self._keys()
         return self._window.found_early
 
     def step(self, key, name, state, result):
@@ -285,8 +317,9 @@ class Progress:
         done = sum(1 for i in range(len(self._steps)) if w.getProperty(f"step{i}_state") == "done")
         w.getControl(ids.PROGRESS_BAR).setPercent(int(100 * done / max(len(self._steps), 1)))
 
-    def set_found(self, ready, found):
-        """The "Show what's found" button: how many are ready (when known), else how many were found."""
+    def set_found(self, ready, found, focus=True):
+        """The "Show what's found" button: how many are ready (when known), else how many were found. focus: it takes
+        the focus when it appears (not when the window is about to close)."""
         if ready:
             label = ui.string(30552) % ready
         elif found:
@@ -295,8 +328,21 @@ class Progress:
             label = ""
         first = label and not self._window.getProperty("found_label")
         self._window.setProperty("found_label", label)
-        if first:
-            self._window.setFocusId(ids.PROGRESS_FOUND)  # the quick way on is the one to press
+        if first and focus:
+            self._focus_found()  # the quick way on is the one to press
+
+    def _focus_found(self):
+        """Kodi gives focus to a button that has just appeared only after its next frame. Asked sooner it refuses, and
+        nothing has the focus any more: OK then did nothing (seen in Kodi 21.3, 2026-12-25). Once the owner has moved
+        the focus, or cancelled, it is not taken back."""
+        w = self._window
+        self._monitor.waitForAbort(0.05)
+        w.moved = False
+        for _ in range(5):
+            w.setFocusId(ids.PROGRESS_FOUND)
+            self._monitor.waitForAbort(0.1)
+            if w.moved or w.cancelled or fill.focus_id(w) == ids.PROGRESS_FOUND:
+                return
 
     def update(self, percent, message, stats=None):
         """stats: optional strings speed, seeders, size, left (a missing one hides)."""
@@ -314,4 +360,6 @@ class Progress:
         return self._window.cancelled
 
     def close(self):
+        if self._window.cancelled:
+            ui.hold_back(ui.AFTER_POPUP_S)
         self._window.close()

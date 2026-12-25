@@ -26,7 +26,7 @@ class Replies:
 class FakeNet:
     """Answers requests by matching URL substrings (and optional body text).
 
-    route("graphql.anilist.co", data, body_contains="TRENDING_DESC")
+    route("/3/tv/1396", data)
     A value that is an exception instance is raised instead.
     """
 
@@ -57,17 +57,15 @@ class FakeNet:
         return sum(1 for _, url, _ in self.calls if url_part in url)
 
 
-MAL_CLIENT = "TESTMALCLIENTID000000000000000001"
-MAL_ACCESS = "ACCESSTOKENMAL0000000000000000001"
-MAL_REFRESH = "REFRESHTOKENMAL000000000000000001"
-MAL_TOKEN = {"token_type": "Bearer", "expires_in": 2678400, "access_token": MAL_ACCESS, "refresh_token": MAL_REFRESH}
 
-
-def mal_login(expires_at=4_000_000_000.0, username="owner"):
-    """Store a MyAnimeList login in the test profile (valid far into the future unless told otherwise)."""
-    from resources.lib.kodi import paths
-    from resources.lib.myanimelist import auth
-    store = auth.MalStore(paths.profile_dir())
-    store.save(client_id=MAL_CLIENT, username=username, access_token=MAL_ACCESS,
-               refresh_token=MAL_REFRESH, expires_at=expires_at)
-    return store
+def streamed():
+    """(address, ListItem) of what Kodi was given to play last: the last step of ui.play, run as Kodi runs it."""
+    import xbmc
+    import xbmcplugin
+    from resources.lib import router
+    address = xbmc.Player.played[-1][0]
+    route, query = address.split("?", 1)
+    router.dispatch([route, "77", "?" + query])
+    handle, ok, item = xbmcplugin.resolved.pop()
+    assert handle == 77 and ok
+    return item.path, item

@@ -19,6 +19,7 @@ import json
 import os
 import secrets
 import socket
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,33 +39,32 @@ ICON_PATHS = {"/icon.png", "/apple-touch-icon.png", "/apple-touch-icon-precompos
 
 EXPIRED = ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" '
            'content="width=device-width, initial-scale=1"><title>NovaFlix</title></head>'
-           '<body style="font-family:sans-serif;background:#02050d;color:#f5f7ff;text-align:center;'
+           '<body style="font-family:sans-serif;background:#05070a;color:#f2f4f5;text-align:center;'
            'padding:48px 16px"><h1>NovaFlix</h1><p>This page no longer works. Choose '
            '"Use phone to type" on your TV and scan the new QR code.</p></body></html>')
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>NovaFlix</title>
-<meta name="theme-color" content="#02050d"><meta name="apple-mobile-web-app-title" content="NovaFlix">
+<meta name="theme-color" content="#05070a"><meta name="apple-mobile-web-app-title" content="NovaFlix">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="MANIFEST_URL">
 <style>
-body{margin:0;font-family:sans-serif;background:#02050d;color:#f5f7ff;padding:32px 16px}
-h1{font-size:24px;margin:0 0 4px;background:linear-gradient(90deg,#8b3fe0,#00a6d6);
--webkit-background-clip:text;background-clip:text;color:transparent}
-p{color:#a8b5d1;margin:0 0 20px}
+body{margin:0;font-family:sans-serif;background:#05070a;color:#f2f4f5;padding:32px 16px}
+h1{font-size:24px;margin:0 0 4px;color:#00a6d6}
+p{color:#a6adb3;margin:0 0 20px}
 input{box-sizing:border-box;width:100%;font-size:20px;padding:14px;border-radius:12px;
-border:2px solid #4a58d9;background:#070f1f;color:#f5f7ff;outline:none}
+border:2px solid #30363c;background:#11151a;color:#f2f4f5;outline:none}
 input:focus{border-color:#00a6d6}
 .row{display:flex;gap:12px;margin-top:16px}
-button{flex:1;font-size:18px;padding:14px;border:0;border-radius:12px;color:#fff;background:#0c1730}
-#go{background:linear-gradient(90deg,#5b1fd6,#0663cc)}
+button{flex:1;font-size:18px;padding:14px;border:0;border-radius:12px;color:#fff;background:#1d232a}
+#go{background:#00a6d6;color:#05070a}
 button:disabled{opacity:.4}
 #state{margin-top:20px;min-height:24px;color:#00a6d6}
 .tip{margin-top:28px;font-size:14px}
 </style></head><body>
-<h1>NovaFlix</h1><p>Type an anime title, then press Search on TV.</p>
-<form id="f"><input id="t" maxlength="100" autocomplete="off" autofocus placeholder="Anime title">
+<h1>NovaFlix</h1><p>Type a film or show title, then press Search on TV.</p>
+<form id="f"><input id="t" maxlength="100" autocomplete="off" autofocus placeholder="Film or show title">
 <div class="row"><button type="button" id="clear">Clear</button>
 <button type="submit" id="go" disabled>Search on TV</button></div></form>
 <div id="state">Connected to your TV</div>
@@ -98,11 +98,15 @@ class _Server(ThreadingHTTPServer):
         # after NovaFlix closed it; a port another server listens on still fails.
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        # A phone that drops the connection is routine: one line, never the default traceback.
+        log.warning(f"phone keyboard: connection failed: {type(sys.exc_info()[1]).__name__}")
+
 
 def manifest(code):
     return json.dumps({
         "name": "NovaFlix", "short_name": "NovaFlix", "start_url": f"/p/{code}", "scope": f"/p/{code}",
-        "display": "standalone", "background_color": "#02050d", "theme_color": "#02050d",
+        "display": "standalone", "background_color": "#05070a", "theme_color": "#05070a",
         "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}],
     })
 
@@ -221,17 +225,19 @@ class PhoneKeyboard:
         self._reply(request, 200, "text/html", PAGE.replace("MANIFEST_URL", f"/p/{self.code}/manifest.webmanifest"))
 
     def _post(self, request):
-        if not self._allowed(request):
-            self._reply(request, 410, "text/plain", "This page no longer works. Pair your phone again on the TV.")
-            return
         try:
             length = int(request.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 <= length <= MAX_BODY:
+        # Read before any answer: closing a connection with unread data on it can cut the answer off on the phone.
+        body = request.rfile.read(length) if 0 <= length <= MAX_BODY else None
+        if not self._allowed(request):
+            self._reply(request, 410, "text/plain", "This page no longer works. Pair your phone again on the TV.")
+            return
+        if body is None:
             self._reply(request, 413, "text/plain", "Too long.")
             return
-        fields = {k: v[0] for k, v in parse_qs(request.rfile.read(length).decode("utf-8", "replace")).items()}
+        fields = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
         text = clean(fields.get("text", ""))
         search = fields.get("search") == "1"
         if search and not text:
@@ -278,6 +284,8 @@ def load_pairing(directory):
         with open(_pairing_path(directory), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
         return None
     code, port = data.get("code"), data.get("port")
     if not isinstance(code, str) or len(code) != CODE_LENGTH or not isinstance(port, int):

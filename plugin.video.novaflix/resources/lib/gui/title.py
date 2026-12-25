@@ -6,14 +6,16 @@ season's next announced episode, dimmed, not playable).
 Availability (sources/availability.py, the same check as Continue Watching): the Play episode is checked
 once per page and shown under the buttons; episodes with a saved result get a dot."""
 
+import contextlib
 import datetime
+import threading
 
 import xbmcgui
 
-from resources.lib import media
-from resources.lib.gui import actions, cards, dialogs, ids, items
+from resources.lib import errors, media
+from resources.lib.gui import actions, cards, dialogs, fill, ids, items
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
-from resources.lib.kodi import paths, ui
+from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
 from resources.lib.sources import availability
 from resources.lib.storage.mylist import MyList
@@ -27,10 +29,16 @@ class TitleWindow(xbmcgui.WindowXML):
         self.page.on_init()
 
     def onAction(self, action):
-        self.page.on_action(action)
+        from resources.lib.gui.app import _reported
+        with self.page.busy() as alone, _reported("title page"):
+            if alone:
+                self.page.on_action(action)
 
     def onClick(self, control_id):
-        self.page.on_click(control_id)
+        from resources.lib.gui.app import _reported
+        with self.page.busy() as alone, _reported("title page"):
+            if alone:
+                self.page.on_click(control_id)
 
 
 def season_choices(title):
@@ -57,6 +65,28 @@ def opening_season(title, directory):
     return 0 if 0 in numbers else None
 
 
+def unfinished_season(library, title, season, directory):
+    """`season`, or when all its aired episodes are watched the next one with something to watch, if that has aired
+    (owner, 2026-12-24). A show watched to its end keeps `season`."""
+    states = WatchHistory(directory).states(title.media_type, title.tmdb_id)
+    at = season
+    try:
+        while at:  # never on from the specials
+            numbers = [e.number for e in library.episodes(title, at)]
+            if not all_watched(numbers, {e: state for (s, e), state in states.items() if s == at}):
+                return at
+            following = library.next_episode(title, at, max(numbers))
+            at = following[0] if following and following[0] > at else 0
+    except errors.NovaFlixError as exc:
+        log.warning(f"next season of {title.media_type}:{title.tmdb_id} unknown: {type(exc).__name__}: {exc}")
+    return season
+
+
+def all_watched(numbers, states):
+    """Every one of these episodes is watched; False for none. states: {episode: (position, duration, watched)}"""
+    return bool(numbers) and all(n in states and states[n][2] for n in numbers)
+
+
 def _season_episodes(library, title, season):
     """(aired episodes, the next announced one or None) of a season."""
     aired = library.episodes(title, season)
@@ -76,10 +106,25 @@ class TitlePage:
         self.data = None
         self.cards = []
         self.next = (1, 0)
+        self.season_done = False    # all aired episodes of the season shown are watched
+        self.done_before = False    # ... and were already when the season was opened or the video began
+        self._busy = 0              # > 0 while a key press or click is handled (and any popup it opened)
+        self.season_asked = None    # the season tab picked last: only its answer counts
+        self.place = fill.Place()   # of the episode row
+        self._refreshing = threading.RLock()  # the loader, the ticker and a key press can refresh at the same time
         self.watch = PlaybackWatch()
         self._started = False
         self.avail = {}        # (season, episode) -> Availability: saved results and this page's checks
         self.checking = set()  # (season, episode) whose check is running (never started twice)
+
+    @contextlib.contextmanager
+    def busy(self):
+        """True for the only press being handled; False for one that waited until a popup had opened on top."""
+        self._busy += 1
+        try:
+            yield self._busy == 1
+        finally:
+            self._busy -= 1
 
     @property
     def is_movie(self):
@@ -87,6 +132,7 @@ class TitlePage:
 
     def on_init(self):
         if self._started:  # Kodi calls onInit again when fullscreen video closes
+            ui.left_a_video()
             key = actions.take_open_show()  # End episode: this page, or another title's
             if key and key != self.ident:
                 self.result = ("title",) + key
@@ -104,6 +150,8 @@ class TitlePage:
             return {"title": title, "season": None, "episodes": [], "has_more": has_more,
                     "avail": self._saved(title, 0, [0])}
         season = opening_season(title, paths.profile_dir())
+        if season:
+            season = unfinished_season(library, title, season, paths.profile_dir())
         episodes, upcoming = _season_episodes(library, title, season) if season is not None else ([], None)
         return {"title": title, "season": season, "episodes": episodes, "upcoming": upcoming, "has_more": has_more,
                 "avail": self._saved(title, season, [e.number for e in episodes])}
@@ -125,7 +173,7 @@ class TitlePage:
         self.avail.update(data["avail"])
         self._fill_header()
         self._fill_seasons()
-        self.refresh()
+        self.refresh(opening=True)
         self.window.setFocusId(ids.SHOW_PLAY)
 
     def _fill_header(self):
@@ -155,21 +203,22 @@ class TitlePage:
     def _fill_seasons(self):
         """One tab per season (specials last), the open one marked and selected. No tabs for a movie or a
         show with one season: the row then has its season's name as its title."""
-        control = self.window.getControl(ids.SHOW_SEASON)
-        control.reset()
         if self.is_movie or self.data["season"] is None:
             return
         choices = season_choices(self.data["title"])
         if len(choices) < 2:
             return
-        tabs = []
-        for number, label in choices:
-            tab = xbmcgui.ListItem(label=label, offscreen=True)
+        control = self.window.getControl(ids.SHOW_SEASON)
+        there = control.size() == len(choices)  # another season: the tabs stay, with focus and place, the mark moves
+        tabs = [control.getListItem(n) if there else xbmcgui.ListItem(label=label, offscreen=True)
+                for n, (_, label) in enumerate(choices)]
+        for tab, (number, _) in zip(tabs, choices):
             tab.setProperty("current", "true" if number == self.data["season"] else "")
-            tabs.append(tab)
-        control.addItems(tabs)
         current = next((n for n, (number, _) in enumerate(choices) if number == self.data["season"]), 0)
-        control.selectItem(current)
+        if not there:
+            fill.Place().refill(self.window, ids.SHOW_SEASON, tabs, current)
+        elif fill.focus_id(self.window) != ids.SHOW_SEASON:
+            control.selectItem(current)
 
     def _season_label(self):
         season = self.data["season"]
@@ -177,8 +226,13 @@ class TitlePage:
             return ""
         return ui.string(30424) % season if season else ui.string(30425)
 
-    def refresh(self):
-        """Episodes, ticks, progress and button labels; re-run after playback, marks and season changes."""
+    def refresh(self, opening=False):
+        """Episodes, ticks, progress and button labels; re-run after playback, marks and season changes. The episode row
+        keeps its place; opening: it is new, and starts at the episode Play starts."""
+        with self._refreshing:
+            self._refresh(opening)
+
+    def _refresh(self, opening):
         if not self.data:
             return
         title, season = self.data["title"], self.data["season"]
@@ -194,7 +248,9 @@ class TitlePage:
             in_season = {e: s for (sn, e), s in states.items() if sn == season}
             self.cards = [cards.title_episode_card(title, ep, in_season.get(ep.number), ui.string)
                           for ep in self.data["episodes"]]
-            self.next = cards.next_episode([e.number for e in self.data["episodes"]], in_season)
+            numbers = [e.number for e in self.data["episodes"]]
+            self.next = cards.next_episode(numbers, in_season)
+            self.season_done = all_watched(numbers, in_season)
             today = datetime.date.today()
             for card, ep in zip(self.cards, self.data["episodes"]):
                 card.tag = cards.episode_tag(ep, card.watched, self.next[0], today)
@@ -217,12 +273,12 @@ class TitlePage:
             if known and not self.is_movie:
                 words = cards.availability_text(known, card_season, number, ui.string, title_page=True)
                 card.avail_text = words.split(" · ", 1)[-1]
-        control = self.window.getControl(ids.SHOW_EPISODES)
-        position = max(control.getSelectedPosition(), 0)
-        control.reset()
-        control.addItems(items.to_listitems(self.cards))
-        if self.cards:
-            control.selectItem(min(position, len(self.cards) - 1))
+        entries = items.to_listitems(self.cards)  # built first: the row must not stand empty meanwhile
+        if opening:
+            position = next((n for n, card in enumerate(self.cards) if card.action[3] == self.next[0]), 0)
+        else:
+            position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
+        self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
         self.window.setProperty("play_label", label)
         self.window.setProperty("season_label", self._season_label())
         self.window.setProperty("episodes_title", self._season_label())
@@ -303,8 +359,9 @@ class TitlePage:
         choice = self.window.getControl(ids.SHOW_SEASON).getSelectedPosition()
         if not 0 <= choice < len(choices):
             return
-        season = choices[choice][0]
+        season = self.season_asked = choices[choice][0]
         if season == self.data["season"]:
+            self.window.setProperty("loading", "")  # another season picked just before is not wanted any more
             self.window.setFocusId(ids.SHOW_EPISODES)
             return
         title = self.data["title"]
@@ -316,25 +373,36 @@ class TitlePage:
         return episodes, upcoming, self._saved(title, season, [e.number for e in episodes])
 
     def _deliver_season(self, name, data, error):
+        if int(name) != self.season_asked:
+            return  # another season was picked meanwhile
         self.window.setProperty("loading", "")
         if error:
+            self.season_asked = self.data["season"]
             report(error, "season")
             return
+        self._show_season(int(name), data)
+
+    def _show_season(self, season, data):
         episodes, upcoming, saved = data
-        self.data["season"], self.data["episodes"], self.data["upcoming"] = int(name), episodes, upcoming
-        self.avail.update(saved)
-        self._fill_seasons()
-        self.window.getControl(ids.SHOW_EPISODES).selectItem(0)
-        self.refresh()
+        self.season_asked = season
+        with self._refreshing:
+            self.data["season"], self.data["episodes"], self.data["upcoming"] = season, episodes, upcoming
+            self.avail.update(saved)
+            self._fill_seasons()
+            self.refresh(opening=True)
+            self.done_before = self.season_done
 
     def on_action(self, action):
+        if action.getId() != ids.ACTION_SELECT:
+            self.place.moved()
         if action.getId() in ids.ACTION_BACK:
-            self.window.close()
-        elif action.getId() in ids.ACTION_CONTEXT and self.window.getFocusId() == ids.SHOW_EPISODES:
+            if not ui.back_is_held():  # else meant for the popup that just closed, or a video is about to open
+                self.window.close()
+        elif action.getId() in ids.ACTION_CONTEXT and fill.focus_id(self.window) == ids.SHOW_EPISODES:
             self._episode_menu()
 
     def _selected(self):
-        position = self.window.getControl(ids.SHOW_EPISODES).getSelectedPosition()
+        position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
         return self.cards[position] if 0 <= position < len(self.cards) else None
 
     def _episode_menu(self):
@@ -355,10 +423,29 @@ class TitlePage:
             self.result = ("grid", f"search:{text}")
             self.window.close()
             return
-        if self.watch.ended():
+        playing, ended = self.watch.playing, self.watch.ended()
+        if self.watch.playing and not playing:
+            self.done_before = self.season_done
+        if ended:
             self.refresh()
             if self.data:
                 self._reload_availability()
+                if self.season_done and not self.done_before and self.data["season"]:  # the specials have no next season
+                    self.done_before = True
+                    self._leave_season()
+
+    def _leave_season(self):
+        """The video just seen was the last one missing of this season: on to the next, as the page would open now."""
+        title, season = self.data["title"], self.data["season"]
+
+        def job():
+            following = unfinished_season(Library(), title, season, paths.profile_dir())
+            return None if following == season else (following, self._season_data(title, following))
+
+        def deliver(name, result, error):
+            if result and self.data["season"] == season and self.season_asked in (None, season):
+                self._show_season(*result)
+        self.loader.start({"onward": job}, deliver)
 
 
 def open_title(media_type, tmdb_id, loader=None, start_ticker=True):

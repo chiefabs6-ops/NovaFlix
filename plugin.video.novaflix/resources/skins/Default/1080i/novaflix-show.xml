@@ -48,7 +48,7 @@
 <control type="button" id="502"><width min="200" max="400">auto</width><height>78</height><font>font30_title</font><align>center</align><aligny>center</aligny><textoffsetx>44</textoffsetx><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><texturefocus border="39">av-btn-secondary-focus.png</texturefocus><texturenofocus border="39">av-btn-secondary.png</texturenofocus><label>$INFO[Window.Property(related_label)]</label><animation effect="zoom" start="100" end="105" time="150" center="auto">Focus</animation><visible>!String.IsEmpty(Window.Property(has_related))</visible></control>
 </control>
 <control type="list" id="503"><left>168</left><top>650</top><width>1720</width><height>72</height><orientation>horizontal</orientation><onup>500</onup><ondown>510</ondown><scrolltime tween="quadratic" easing="out">200</scrolltime>
-<itemlayout width="196" height="72">
+<onright>noop</onright><itemlayout width="196" height="72">
 <control type="group"><left>16</left><top>14</top><width>180</width><height>44</height>
 <control type="image"><left>0</left><top>0</top><width>180</width><height>44</height><texture border="22" colordiffuse="FFFFFFFF">av-pill44.png</texture><visible>String.IsEqual(ListItem.Property(current),true)</visible></control>
 <control type="image"><left>0</left><top>0</top><width>180</width><height>44</height><texture border="22" colordiffuse="FF141A21">av-pill44.png</texture><visible>!String.IsEqual(ListItem.Property(current),true)</visible></control>
@@ -69,7 +69,7 @@
 <control type="label"><left>184</left><top>666</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(episodes_title)]</label><visible>!Integer.IsGreater(Container(503).NumItems,0)</visible></control>
 <control type="label"><left>184</left><top>738</top><width>1500</width><height>44</height><font>font13</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(no_episodes)]</label></control>
 <control type="list" id="510"><left>166</left><top>726</top><width>1754</width><height>250</height><orientation>horizontal</orientation><onup condition="Integer.IsGreater(Container(503).NumItems,0)">503</onup><onup condition="!Integer.IsGreater(Container(503).NumItems,0)">500</onup><scrolltime tween="quadratic" easing="out">200</scrolltime>
-<itemlayout width="400" height="250">
+<onright>noop</onright><itemlayout width="400" height="250">
 <control type="group"><left>18</left><top>16</top><width>380</width><height>214</height>
 <control type="image"><left>0</left><top>0</top><width>380</width><height>214</height><texture border="10" colordiffuse="FF141A21">av-r10.png</texture></control>
 <control type="image"><left>0</left><top>0</top><width>380</width><height>214</height><texture diffuse="av-mask-wide10.png" background="true">$INFO[ListItem.Art(thumb)]</texture><aspectratio>scale</aspectratio><visible>!String.IsEmpty(ListItem.Property(has_wide))</visible></control>

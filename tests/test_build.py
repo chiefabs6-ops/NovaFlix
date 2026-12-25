@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import zipfile
 
 from tools import build
@@ -31,6 +33,14 @@ def test_build_excludes_caches_and_bytecode(tmp_path):
         assert not any("__pycache__" in n or n.endswith(".pyc") for n in names)
     finally:
         os.remove(marker)
+
+
+def test_a_test_zip_can_have_its_own_name(tmp_path):
+    # Kodi does not reinstall a zip with the name of one it already installed.
+    zip_path = build.build_zip(out_dir=str(tmp_path), suffix="fixes2")
+    assert os.path.basename(zip_path) == f"plugin.video.novaflix-{build.read_version()}-fixes2.zip"
+    with open(build.build_zip(out_dir=str(tmp_path)), "rb") as plain, open(zip_path, "rb") as named:
+        assert plain.read() == named.read()
 
 
 def test_zip_uses_forward_slashes(tmp_path):
@@ -138,6 +148,8 @@ def test_publish_mirrors_repository_and_drops_pruned_files(tmp_path, monkeypatch
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
     monkeypatch.setattr(build, "PAGES_GIT", remote)
     repo, pages = str(tmp_path / "repo"), str(tmp_path / "pages")
+    for old in ("0.0.2", "0.0.3"):
+        _fake_zip(os.path.join(repo, build.ADDON_ID), build.ADDON_ID, old)
     build.release(repo, tests=False, history=False)
     git_id = ["-c", "user.name=t", "-c", "user.email=t@t"]
     monkeypatch.setattr(build, "_git", lambda cwd, *args: subprocess.run(
@@ -151,6 +163,28 @@ def test_publish_mirrors_repository_and_drops_pruned_files(tmp_path, monkeypatch
     assert build.publish(repo, pages).startswith("published")
     assert not os.path.exists(stale)
     assert build.publish(repo, pages) == "nothing changed"
+    zip_path = os.path.join(repo, build.ADDON_ID, f"{build.ADDON_ID}-{build.read_version()}.zip")
+    with open(zip_path, "rb") as f:
+        original = f.read()
+    with open(zip_path, "ab") as f:
+        f.write(b"changed")  # dist was rebuilt without a new version
+    with pytest.raises(build.ReleaseError, match="online with different content"):
+        build.publish(repo, pages)
+    with open(zip_path, "wb") as f:
+        f.write(original)
+    old_zip = os.path.join(repo, build.ADDON_ID, f"{build.ADDON_ID}-0.0.3.zip")
+    with open(old_zip, "rb") as f:
+        old_bytes = f.read()
+    os.remove(old_zip)  # dist/repo is incomplete
+    with pytest.raises(build.ReleaseError, match="would disappear"):
+        build.publish(repo, pages)
+    with open(old_zip, "wb") as f:
+        f.write(old_bytes)
+    _fake_zip(os.path.join(repo, build.ADDON_ID), build.ADDON_ID, "9.0.0")
+    os.remove(zip_path)  # enough versions again, but the newest online one is not among them
+    with pytest.raises(build.ReleaseError, match="would disappear"):
+        build.publish(repo, pages)
+    assert os.path.exists(os.path.join(pages, build.ADDON_ID, os.path.basename(zip_path)))
 
 
 def test_release_includes_the_launcher(tmp_path):
@@ -201,3 +235,46 @@ def test_recorded_tmdb_fixtures_hold_no_secrets():
     for name in names:
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             assert build.find_secrets(f.read()) == [], name
+
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    """A committed git copy of the add-on folders, so these tests never touch the real tree."""
+    root = tmp_path / "src"
+    for addon_id in build.ADDONS:
+        shutil.copytree(os.path.join(build.ROOT, addon_id), root / addon_id,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (root / ".gitignore").write_text("*.db\n__pycache__/\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    monkeypatch.setattr(build, "ROOT", str(root))
+    return root
+
+
+@pytest.mark.parametrize("name", ["user.db", "kodi log.txt"])  # ignored by git, and merely untracked
+def test_stray_files_in_an_addon_folder_stop_the_release(checkout, tmp_path, name):
+    build.check_only_tracked()
+    (checkout / build.LAUNCHER_ID / name).write_bytes(b"x")
+    repo = str(tmp_path / "repo")
+    with pytest.raises(build.ReleaseError, match=name):
+        build.release(repo, tests=False)
+    assert not os.path.exists(repo)
+    assert build.build_zip(out_dir=str(tmp_path))  # the dev build stays usable
+
+
+def test_uncommitted_changes_stop_the_release(checkout, tmp_path):
+    with open(checkout / build.ADDON_ID / "default.py", "a") as f:
+        f.write("# not committed\n")
+    repo = str(tmp_path / "repo")
+    with pytest.raises(build.ReleaseError, match="uncommitted.*default.py"):
+        build.release(repo, tests=False)
+    assert not os.path.exists(repo)
+    assert build.build_zip(out_dir=str(tmp_path))
+
+
+def test_caches_do_not_stop_the_release(checkout):
+    cache = checkout / build.ADDON_ID / "resources" / "__pycache__"
+    cache.mkdir()
+    (cache / "x.cpython-311.pyc").write_bytes(b"x")
+    build.check_only_tracked()

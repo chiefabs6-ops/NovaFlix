@@ -16,7 +16,7 @@ from resources.lib.storage.watching import WatchHistory
 LENGTH = 2800.0
 TOKEN = "eyJTESTTOKEN0000000000.eyJTESTPAYLOAD000000000.TESTSIGNATURE000000000"
 BB_S1E7 = {"type": "tv", "id": 1396, "season": 1, "episode": 7}
-NEXT_URL = "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
+NEXT_URL = "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=2&e=1&auto=1)"
 
 
 # -- session timing -----------------------------------------------------------------
@@ -166,7 +166,7 @@ def test_playback_error_offers_another_source(mon):
     xbmcgui.yesno_answers.append(True)
     mon.onPlayBackError()
     assert "Choose another source" in xbmcgui.yesno_calls[-1][1]
-    assert xbmc.builtins_executed[-1] == "PlayMedia(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=7)"
+    assert xbmc.builtins_executed[-1] == "RunPlugin(plugin://plugin.video.novaflix/watch?type=tv&id=1396&s=1&e=7)"
 
 
 def test_list_refreshes_after_stop_when_showing_novaflix(mon):
@@ -399,3 +399,101 @@ def test_no_stop_before_the_video_was_ever_full_screen(mon):
     play_to(mon, 5, 0)  # still opening: not full screen yet
     play_to(mon, 6, 1)
     assert xbmc.Player.stops == 0
+
+
+# -- start-up never loses Up next (AniVerse 2026-11-07 fixes) ---------------------------
+
+def test_duration_not_known_at_start_is_waited_for(mon, monkeypatch):
+    # A stream can report 0 s for a moment after it starts; that once meant no Up next at all.
+    xbmc.Monitor.waits_before_abort = 100
+    totals = iter([0.0, 0.0, LENGTH])
+    monkeypatch.setattr(monitor_mod.PlaybackMonitor, "getTotalTime", lambda self: next(totals, LENGTH))
+    start(mon)
+    assert mon.session.duration == LENGTH and mon.session.upnext_at == LENGTH - 90
+
+
+def test_failure_while_preparing_still_offers_up_next(mon, monkeypatch):
+    def broken(directory, payload):
+        raise OSError("db locked")
+    monkeypatch.setattr(monitor_mod, "cleanup_after_start", broken)
+    start(mon)
+    assert mon.session.upnext_at == LENGTH - 90
+    assert any("torrent cleanup" in m and "OSError" in m for _, m in xbmc.log_records)
+
+
+def test_up_next_time_and_reason_are_logged(mon):
+    start(mon)
+    assert any(f"at {int(LENGTH - 90)} s (90 s before the end" in m for _, m in xbmc.log_records)
+    play_to(mon, LENGTH - 89, 0)
+    assert any("up next (2, 1) shown at" in m for _, m in xbmc.log_records)
+
+
+def test_no_up_next_reason_is_logged(mon):
+    start(mon, {"type": "movie", "id": 438631})
+    assert mon.session.upnext_at is None
+    assert any("no Up next (no next episode)" in m for _, m in xbmc.log_records)
+
+
+def test_credits_chapter_reason_is_kept_for_the_log():
+    s = Session("tv", 1, 1, 3)
+    s.prepare(LENGTH, [], (1, 4))
+    s.chapter(5, 6, "End Credits", 2500.0)
+    assert s.upnext_at == 2500.0 and s.upnext_reason == "chapter 'End Credits'"
+    s.chapter(6, 6, "Chapter 6", 2600.0)  # a later chapter never moves Up next back
+    assert s.upnext_at == 2500.0
+
+
+# -- Skip intro / ending from the file's chapters (owner, 2026-11-08; as AniVerse) ---------------------------
+
+def test_opening_chapter_offers_skip_intro_once():
+    s = Session("tv", 1, 1, 3)
+    s.prepare(LENGTH, [], (1, 4))
+    assert s.chapter(2, 6, "Opening", 95.0) == [("skip", {"type": "op", "chapter": 2})]
+    assert s.chapter(2, 6, "Opening", 100.0) == []  # offered once
+    assert s.skip_over({"type": "op", "chapter": 2}, 100.0)
+    s.chapter(3, 6, "Chapter 3", 185.0)
+    assert not s.skip_over({"type": "op", "chapter": 2}, 185.0)  # left the chapter: the button goes
+
+
+@pytest.mark.parametrize("name", ["Opening", "OP", "Intro", "Opening Credits", "Title Sequence", "Main Titles"])
+def test_opening_chapter_names(name):
+    s = Session("tv", 1, 1, 3)
+    s.prepare(LENGTH, [], (1, 4))
+    assert s.chapter(2, 6, name, 95.0)
+    assert s.upnext_at == LENGTH - 90  # an opening never brings Up next forward
+
+
+@pytest.mark.parametrize("name", ["Prologue", "Chapter 2", "Operation", "Introducing Walter", ""])
+def test_other_chapters_offer_nothing(name):
+    s = Session("tv", 1, 1, 3)
+    s.prepare(LENGTH, [], (1, 4))
+    assert s.chapter(2, 6, name, 95.0) == []
+
+
+def test_credits_chapter_offers_skip_ending_only_without_up_next():
+    s = Session("tv", 1, 1, 3)
+    s.prepare(LENGTH, [], (1, 4))
+    assert s.chapter(7, 8, "End Credits", 2600.0) == [] and s.upnext_at == 2600.0
+    film = Session("movie", 1, 0, 0)
+    film.prepare(LENGTH, [], None)
+    assert film.chapter(7, 8, "End Credits", 2600.0) == [("skip", {"type": "ed", "chapter": 7})]
+
+
+def test_monitor_skip_intro_from_chapter_jumps_to_the_next_chapter(mon):
+    start(mon)
+    xbmc.info_labels.update({"Player.Chapter": "2", "Player.ChapterCount": "6", "Player.ChapterName": "Intro"})
+    play_to(mon, 95, 0)
+    prompt = mon._prompts[-1][0]
+    assert prompt._window.getProperty("button") == "Skip intro"
+    prompt._window.onClick(9000)
+    assert "Action(ChapterOrBigStepForward)" in xbmc.builtins_executed
+
+
+def test_monitor_chapter_skip_closes_when_the_chapter_ends(mon):
+    start(mon)
+    xbmc.info_labels.update({"Player.Chapter": "2", "Player.ChapterCount": "6", "Player.ChapterName": "Intro"})
+    play_to(mon, 95, 0)
+    prompt = mon._prompts[-1][0]
+    xbmc.info_labels.update({"Player.Chapter": "3", "Player.ChapterName": "Chapter 3"})
+    play_to(mon, 186, 3)
+    assert not prompt.is_open

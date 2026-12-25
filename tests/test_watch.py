@@ -3,12 +3,13 @@
 import json
 
 import pytest
+import xbmc
 import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
 import test_torbox
-from helpers import fixture
+from helpers import fixture, streamed
 from resources.lib import router
 from resources.lib.kodi import paths
 from resources.lib.net import http
@@ -65,12 +66,12 @@ def test_watch_episode_plays_and_hands_off_ids_only(monkeypatch):
     Net(FakeTorBox(), [stream(HASH, "Breaking.Bad.S02.1080p.BluRay.x264-GRP", EPISODE_FILE)])
     xbmcgui.select_answers.append(0)
     router.dispatch([BASE + "watch", "5", "?type=tv&id=1396&s=2&e=3"])
-    handle, ok, item = xbmcplugin.resolved[-1]
-    assert ok and item.path == STREAM
+    url, item = streamed()
+    assert url == STREAM and xbmcplugin.resolved[0][:2] == (5, False)  # Kodi got its answer at once (DEC-068)
     payload = json.loads(xbmcgui.window_properties["novaflix.playing"])
     assert {k: payload[k] for k in ("type", "id", "season", "episode")} == {"type": "tv", "id": 1396, "season": 2,
                                                                            "episode": 3}
-    assert set(payload) <= {"type", "id", "season", "episode", "resume_s", "cleanup_torrent"}
+    assert set(payload) <= {"type", "id", "season", "episode", "resume_s", "cleanup_torrent", "at"}
     tag = item.getVideoInfoTag().values
     assert (tag["MediaType"], tag["TvShowTitle"], tag["Season"], tag["Episode"]) == ("episode", "Breaking Bad", 2, 3)
     history = WatchHistory(paths.profile_dir())
@@ -82,8 +83,8 @@ def test_watch_movie_plays(monkeypatch):
     Net(FakeTorBox(), [stream(HASH, "Dune.2021.2160p.WEB-DL.x265-GRP", MOVIE_FILE)])
     xbmcgui.select_answers.append(0)
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631"])
-    handle, ok, item = xbmcplugin.resolved[-1]
-    assert ok and item.getVideoInfoTag().values["MediaType"] == "movie"
+    _, item = streamed()
+    assert item.getVideoInfoTag().values["MediaType"] == "movie"
     payload = json.loads(xbmcgui.window_properties["novaflix.playing"])
     assert (payload["type"], payload["id"], payload["season"], payload["episode"]) == ("movie", 438631, 0, 0)
 
@@ -94,7 +95,7 @@ def test_title_without_imdb_id_explains():
     net = Net(FakeTorBox(), [], tv=tv)
     router.dispatch([BASE + "watch", "5", "?type=tv&id=1396&s=2&e=3"])
     assert "no IMDb id" in xbmcgui.ok_calls[-1][1]
-    assert xbmcplugin.resolved[-1][1] is False and net.count("torrentio") == 0
+    assert not xbmc.Player.played and net.count("torrentio") == 0
 
 
 def test_other_language_releases_hidden_with_count(monkeypatch):
@@ -187,7 +188,7 @@ def test_torbox_failed_torrent_is_removed_and_back_to_list(monkeypatch):
     xbmcgui.select_answers.extend([0, -1])
     router.dispatch([BASE + "watch", "5", "?type=tv&id=1396&s=2&e=3"])
     assert "TorBox could not download this torrent" in xbmcgui.ok_calls[-1][1]
-    assert fake.torrents == {} and xbmcplugin.resolved[-1][1] is False
+    assert fake.torrents == {} and not xbmc.Player.played
 
 
 def test_torbox_without_stream_link_is_a_bad_source(monkeypatch):
@@ -196,7 +197,7 @@ def test_torbox_without_stream_link_is_a_bad_source(monkeypatch):
     xbmcgui.select_answers.extend([0, -1])
     router.dispatch([BASE + "watch", "5", "?type=tv&id=1396&s=2&e=3"])
     assert "TorBox returned no stream URL" in xbmcgui.ok_calls[-1][1]
-    assert xbmcplugin.resolved[-1][1] is False
+    assert not xbmc.Player.played
 
 
 def test_unknown_release_language_has_no_name():
@@ -228,7 +229,7 @@ def test_quality_tabs_and_cinema_recordings(monkeypatch):
     assert tab_heading.endswith("· 1080p") and [r[0] for r in tab_rows][1] == "Dune.2021.1080p.BluRay.x264-GRP.mkv"
     assert len([r for r in tab_rows if r[1]]) == 1
     assert again_heading == all_heading
-    assert xbmcplugin.resolved[-1][1] is False
+    assert not xbmc.Player.played
 
 
 def test_only_cinema_recordings_explains_the_setting():
@@ -258,7 +259,7 @@ def test_english_and_polish_tabs_never_mix(monkeypatch):
     pl_files = [label for label, details in pl_rows if details]
     assert sorted(pl_files) == ["Dune.2021.Eng.Pol.2160p.Remux.mkv", "Dune.2021.PL.1080p.mkv"]
     assert again_heading == en_heading
-    assert xbmcplugin.resolved[-1][1] is False
+    assert not xbmc.Player.played
 
 
 def test_only_polish_releases_open_the_polish_tab(monkeypatch):
@@ -366,6 +367,34 @@ def test_no_best_pick_without_a_ready_source_and_no_groups_on_other_orders():
     assert all("layout" not in e for e in flat)
 
 
+def test_best_pick_skips_files_over_the_auto_pick_cap():
+    from resources.lib.sources import precheck, ranking
+    from resources.lib.views import sources
+    remux, web, unknown = _cand("A.2160p.REMUX"), _cand("B.2160p.WEB"), _cand("C.1080p.WEB")
+    remux.size_bytes, web.size_bytes, unknown.size_bytes = 60_000_000_000, 20_000_000_000, None
+    R = precheck.READY
+    ordered, extras = sources.best_and_groups([(remux, R), (web, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert ordered[0][0] is web and extras[0]["layout"] == "best"
+    assert remux in [c for c, _ in ordered]  # still listed, only never the best pick
+    ordered, _ = sources.best_and_groups([(remux, R), (unknown, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert ordered[0][0] is unknown  # unknown size is never held back (DEC-023)
+    ordered, extras = sources.best_and_groups([(remux, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=30)
+    assert extras[0].get("layout") != "best"  # nothing fits: no best pick, so Up next never plays it by itself
+    ordered, extras = sources.best_and_groups([(remux, R), (web, R)], ranking.BEST, sources.ALL_TIERS, cap_gb=0)
+    assert ordered[0][0] is remux  # 0 = no limit
+
+
+def test_auto_pick_cap_follows_the_setting_and_the_device(monkeypatch):
+    import xbmc
+    from resources.lib.views import sources
+    monkeypatch.setitem(xbmc.cond_visibility, "System.Platform.Android", True)
+    assert sources.auto_pick_cap_gb(0) == 30  # Automatic on Android: the Fire TV Stick case
+    assert sources.auto_pick_cap_gb(1) == 0 and sources.auto_pick_cap_gb(4) == 30 and sources.auto_pick_cap_gb(6) == 60
+    monkeypatch.setitem(xbmc.cond_visibility, "System.Platform.Android", False)
+    assert sources.auto_pick_cap_gb(0) == 0  # Automatic on PC: no limit
+    assert sources.auto_pick_cap_gb(99) == 0
+
+
 def test_styled_list_shows_the_best_pick_and_group_headings(monkeypatch):
     uhd, fhd = "c" * 40, "d" * 40
     xbmcaddon.settings["novaflix_look"] = True
@@ -435,7 +464,7 @@ def test_auto_watch_plays_the_best_ready_source(monkeypatch):
     Net(FakeTorBox(cached=(HASH,)), [stream(HASH, "Dune.2021.2160p.WEB-DL.x265-GRP", MOVIE_FILE)])
     router.dispatch([BASE + "watch", "5", "?type=movie&id=438631&auto=1"])
     assert not any(d.xml_file == "novaflix-sources.xml" for d in xbmcgui.xml_dialogs)  # no list shown
-    assert xbmcplugin.resolved[-1][1] is True
+    assert streamed()[0] == STREAM
 
 
 def test_auto_watch_without_a_ready_source_shows_the_list(monkeypatch):
@@ -463,7 +492,7 @@ def test_stopped_search_is_not_saved_or_reported_as_a_failure(monkeypatch):
     assert not xbmcgui.notifications
 
 
-def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
+def test_show_whats_found_during_the_search_does_not_skip_the_cache_check(monkeypatch):
     from resources.lib.sources import precheck
     from resources.lib.views import sources
     seen = []
@@ -476,8 +505,8 @@ def test_show_whats_found_also_ends_the_cache_check(monkeypatch):
         def cancelled(self): return False
         def found_early(self): return True
         def close(self): pass
-    sources._precheck(object(), [], None, None, 2, "X", Early())
-    assert seen == [True]
+    assert sources._precheck(object(), [], None, None, 2, "X", sources._OpenWindow(Early()))
+    assert seen == [False]  # pressed while the search ran: the search stopped, the check still runs
 
 
 def test_saved_sources_still_wait_in_the_new_look(monkeypatch):
@@ -492,3 +521,18 @@ def test_saved_sources_still_wait_in_the_new_look(monkeypatch):
     windows = [d for d in xbmcgui.xml_dialogs if d.xml_file == "novaflix-progress.xml"]
     assert len(windows) == 1 and windows[0].properties["mode"] == "steps"
     assert (windows[0].properties["step0_name"], windows[0].properties["step0_state"]) == ("TorBox cache", "done")
+
+
+# -- fixes carried over from AniVerse (2026-11-07) ---------------------------------------------------------
+
+def test_saved_source_lists_from_an_older_matcher_are_searched_again(monkeypatch):
+    # AniVerse owner, 2026-11-07: a matcher fix did nothing for an hour because the list saved by the old
+    # matcher was reused. A matcher change must not reuse lists it would now judge apart.
+    from resources.lib import media
+    from resources.lib.sources import matcher
+    from resources.lib.views import watch
+    title = media.Title(media_type=media.TV, tmdb_id=1396, title="Breaking Bad")
+    before = watch._cache_key(title, 2, 3)
+    monkeypatch.setattr(matcher, "VERSION", matcher.VERSION + 1)
+    assert watch._cache_key(title, 2, 3) != before
+
