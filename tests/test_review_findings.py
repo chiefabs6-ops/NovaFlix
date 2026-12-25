@@ -2,6 +2,7 @@
 
 import pytest
 import xbmc
+import xbmcaddon
 import xbmcgui
 
 from resources.lib.gui import ids, lists, title as title_view
@@ -528,3 +529,21 @@ def test_what_torbox_answered_before_it_failed_is_kept(monkeypatch):
     router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
     rows = _rows(0)
     assert rows.count("Ready to play") == 50 and rows.count("Not checked yet") == 20 and xbmcgui.notifications
+
+
+def test_cancel_is_seen_between_two_questions_to_torbox(monkeypatch):
+    """The Matrix, 431 sources on the stick: Cancel closed the window only after TorBox had answered for all (7.5 s)."""
+    from resources.lib import router
+    from resources.lib.net import http
+    checks = _two_tabs(monkeypatch, 200, 0)
+    answer = http._transport
+
+    def press_cancel(method, url, *rest):
+        if "checkcached" in url:
+            window = next(w for w in reversed(xbmcgui.xml_dialogs) if w.xml_file == "novaflix-progress.xml")
+            window.onClick(ids.PROGRESS_CANCEL)
+        return answer(method, url, *rest)
+    http.set_transport(press_cancel)
+    xbmcaddon.settings["novaflix_look"] = True
+    router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
+    assert len(checks) == 1 and not xbmcgui.select_calls and not xbmcgui.notifications

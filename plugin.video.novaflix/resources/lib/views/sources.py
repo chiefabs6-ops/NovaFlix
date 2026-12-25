@@ -201,9 +201,13 @@ def _precheck(rd, shown, wanted, cache, needed, heading, window, other_tabs=()):
     progress.step("cache", ui.string(30555) % service.label(), "busy", ui.string(30558))
     pressed_during_search = progress.found_early()  # that press ended the search, not this check
     checked = True
+
+    def stop():
+        if hasattr(rd, "cached"):
+            return progress.cancelled()  # TorBox answers in seconds: "Show what's found" waits for the whole check
+        return progress.cancelled() or (progress.found_early() and not pressed_during_search)
     try:
-        precheck.run(rd, shown + list(other_tabs), wanted, cache, needed=needed,
-                     cancelled=lambda: progress.cancelled() or (progress.found_early() and not pressed_during_search),
+        precheck.run(rd, shown + list(other_tabs), wanted, cache, needed=needed, cancelled=stop,
                      on_progress=lambda done, ok: progress.update(min(done * 10, 100), ui.string(30196) % (done, ok)))
     except errors.AuthError:
         raise  # the API key was rejected: router.report_error says so
