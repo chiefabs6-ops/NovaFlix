@@ -169,6 +169,11 @@ def test_summary_for_the_details_line():
     ("Movie 2026 MelBet 1080p", "betting"),
     ("Watch_Street_Fighter_(2026)_Free_HD___Movies_-_Fli.mp4", "watch free"),
     ("Movie 2026 Free HD Movies Online", "watch free"),
+    ("readme.mkv", "junk name"),  # Avengers: Doomsday, 2026-12-25: it was the best pick
+    ("Movie.2026.1080p.WEB-DL/READ_ME_FIRST (1).mp4", "junk name"),
+    ("Password.mkv", "junk name"),
+    ("how.to.play.this.movie.mkv", "junk name"),
+    ("Codec Pack.mkv", "junk name"),
 ])
 def test_spam(name, kind):
     q = parse(name)
@@ -176,6 +181,9 @@ def test_spam(name, kind):
 
 
 @pytest.mark.parametrize("name", ["Watchmen.2009.1080p.BluRay", "Free.Guy.2021.1080p.WEB-DL",
+                                  "movie.mkv", "01.mkv", "S01E03.mkv", "d-dune.1080p.mkv", "abcd1234.mkv",
+                                  "Password.2019.1080p.WEB-DL.mkv", "How.to.Train.Your.Dragon.2025.2160p.mkv",
+                                  "Setup.2011.1080p.BluRay.mkv", "Readme.S01E02.1080p.WEB-DL.mkv",
                                   "Movie.2026.1080p.WEB-DL.DDP5.1-BETTER"])
 def test_not_spam(name):
     assert parse(name).spam is None
@@ -206,3 +214,8 @@ def test_quality_chips():
     assert quality.chips(plain, 1_600_000_000) == ["1080p", "1.6 GB"]
     assert quality.chips(quality.parse("Show.S01E02.1080p.WEB.DDP5.1.x264"), None, channels=True) == ["1080p", "5.1"]
     assert quality.chips(quality.Quality(), 650_000_000) == ["650 MB"]
+
+
+@pytest.mark.parametrize("title", ["Password", "The Install", "Setup"])
+def test_a_junk_word_that_is_the_title_is_no_junk(title):
+    assert not parse(f"{title}.mkv", [title]).spam

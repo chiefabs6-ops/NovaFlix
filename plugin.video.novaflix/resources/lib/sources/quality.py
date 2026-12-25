@@ -37,11 +37,15 @@ CAM_TAGS = [
 ]
 # "TS" after these is a container or stream name, never a telesync.
 _TS_CONTEXT = re.compile(_B + r"(?:mpeg|m2|transport) ts" + _E)
-# Fakes and adverts dressed up as the film: betting-site names, "watch ... free" pages.
+# Fakes and adverts dressed up as the film: betting-site names, "watch ... free" pages, files that say nothing but
+# "readme" or "password" (the whole name: "Password.2019.1080p" is a film).
 SPAM_TAGS = [
     ("betting", _tag(r"(?:1 ?x ?bet|4 ?ra ?bet|mel ?bet|most ?bet|line ?bet|22 ?bet|bet ?winner|pari ?match)"
                      r"(?: ?rip)?")),  # "4rabetrip"
     ("watch free", re.compile(_B + r"(?:watch(?: [a-z0-9]+)* free|free (?:hd|full) (?:movies?|online))" + _E)),
+    ("junk name", re.compile(r"^(?:read ?me(?: first)?|open ?me|click ?here|pass ?words?|instructions?|"
+                             r"how to (?:play|open|watch|download)(?: [a-z]+){0,4}|"
+                             r"(?:install|setup|codecs?|download)(?: (?:me|now|here|first|pack))?)(?: [0-9]{1,2})?$")),
 ]
 # Years a release name states; "1920x1080" is a size, not a year.
 _YEARS = re.compile(_B + r"(19[2-9][0-9]|20[0-4][0-9])" + _E + r"(?! ?x ?[0-9])")
@@ -158,7 +162,7 @@ class Quality:
     channels: Optional[str] = None        # e.g. "7.1"
     cam: Optional[str] = None             # cinema-recording tag found: "CAM" | "TS" | "TC" | "PDVD"
     hardsub: Optional[str] = None         # burned-in subtitles: "KORSUB" | "HC"
-    spam: Optional[str] = None            # "betting" | "watch free"
+    spam: Optional[str] = None            # "betting" | "watch free" | "junk name"
     years: List[int] = field(default_factory=list)     # years the name states
     other_year: Optional[int] = None      # movie: the name states this year, not the film's
     warnings: List[str] = field(default_factory=list)  # e.g. "conflicting resolution"

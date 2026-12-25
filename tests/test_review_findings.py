@@ -331,6 +331,23 @@ def test_a_guess_from_the_account_is_listed_but_never_the_best_pick():
         assert [c for (c, _), extra in zip(rows, extras) if extra.get("layout") == "best"] == ([best] if best else [])
 
 
+def test_a_junk_file_name_is_listed_last_and_never_the_best_pick():
+    """Avengers: Doomsday, 2026-12-25: "readme.mkv" with 460 seeders was the best pick (owner: never pick those)."""
+    from resources.lib.models import Candidate
+    from resources.lib.sources import ranking
+    from resources.lib.views import sources
+    junk = Candidate("torrentio", "Avengers.Doomsday.2026.1080p.WEB-DL.H264", info_hash=HASH, file_name="readme.mkv",
+                     resolution="1080p", size_bytes=1_410_000_000, seeders=460)
+    film = Candidate("torrentio", "Avengers Doomsday (2026) (1080P)", info_hash="b" * 40, resolution="1080p",
+                     file_name="Avengers Doomsday (2026) (1080P).mkv", size_bytes=2_900_000_000, seeders=3)
+    for candidates, best in (([junk, film], film), ([junk], None)):
+        shown = ranking.build(candidates, ranking.Filters(), False, titles=["Avengers: Doomsday"], year=2026).shown
+        rows, extras = sources.best_and_groups([(c, "ready") for c in shown], ranking.BEST, sources.ALL_TIERS)
+        assert rows[-1][0] is junk and len(rows) == len(candidates)
+        assert [c for (c, _), extra in zip(rows, extras) if extra.get("layout") == "best"] == ([best] if best else [])
+        assert "Looks like spam" in sources.details_line(junk, "ready")
+
+
 def test_a_source_cleaned_up_after_playing_plays_again():
     """The saved list still holds the account row: the torrent is added again, like any other source."""
     from resources.lib.debrid import resolver as resolver_mod
