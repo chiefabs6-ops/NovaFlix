@@ -509,7 +509,7 @@ class App:
         elif action_id in ids.ACTION_MOVES and focus in ids.GRIDS:
             cid = self.grid.cid
             self.checks.follow_grid(cid, self.grid.cards, self.window.getControl(cid).getSelectedPosition())
-            if action_id in (ids.ACTION_MOVE_RIGHT, ids.ACTION_MOVE_DOWN):
+            if action_id in (ids.ACTION_MOVE_RIGHT, ids.ACTION_MOVE_DOWN, ids.ACTION_PAGE_DOWN):
                 self.grid.maybe_more()
 
     def on_click(self, control_id):

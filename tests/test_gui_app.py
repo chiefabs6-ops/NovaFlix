@@ -131,6 +131,16 @@ def test_paging_loads_next_page_and_keeps_the_selected_card(app):
     assert grid.size() == 60 and grid.getSelectedPosition() == 28 and app.calls[-1] == ("trending", 2)
 
 
+@pytest.mark.parametrize("key", [ids.ACTION_MOVE_RIGHT, ids.ACTION_MOVE_DOWN, ids.ACTION_PAGE_DOWN])
+def test_every_key_that_goes_down_the_list_loads_more(app, key):
+    """Page Down (the channel key of some remotes) stopped at the 20th film (seen on the stick, 2026-12-25)."""
+    select_sidebar(app, "trending")
+    app.window.setFocusId(ids.GRID)
+    app.window.getControl(ids.GRID).selectItem(29)
+    app.window.onAction(xbmcgui.Action(key))
+    assert app.window.getControl(ids.GRID).size() == 60
+
+
 def test_next_page_drops_titles_already_listed(app, monkeypatch):
     monkeypatch.setattr(lists, "load", lambda key, page_no=1: page(30, more=page_no < 2, start=(page_no - 1) * 25))
     select_sidebar(app, "trending")
