@@ -348,6 +348,22 @@ def test_a_junk_file_name_is_listed_last_and_never_the_best_pick():
         assert "Looks like spam" in sources.details_line(junk, "ready")
 
 
+def test_ready_spam_stays_below_a_real_source_that_needs_downloading():
+    from resources.lib.models import Candidate
+    from resources.lib.sources import precheck, ranking
+    from resources.lib.storage.cache import Cache
+    from resources.lib.views import sources
+    junk = Candidate("torrentio", "Avengers", info_hash=HASH, file_name="readme.mkv")
+    film = Candidate("torrentio", "Avengers Doomsday (2026)", info_hash="b" * 40, file_name="Avengers Doomsday (2026).mkv")
+    cache = Cache(paths.profile_dir())
+    cache.set(precheck.cache_key(HASH), precheck.READY, 60)
+    cache.set(precheck.cache_key("b" * 40), precheck.DOWNLOAD, 60)
+    shown = ranking.build([junk, film], ranking.Filters(), False, titles=["Avengers: Doomsday"], year=2026).shown
+    listed, _, _ = sources._arrange(shown, cache)
+    rows, _ = sources.best_and_groups(listed, ranking.BEST, sources.ALL_TIERS)
+    assert [c for c, _ in rows] == [film, junk]
+
+
 def test_a_source_cleaned_up_after_playing_plays_again():
     """The saved list still holds the account row: the torrent is added again, like any other source."""
     from resources.lib.debrid import resolver as resolver_mod
@@ -496,7 +512,7 @@ def test_a_double_back_is_held_when_the_service_stops_the_video_first(mon):
     assert ui.back_is_held()
 
 
-def _two_tabs(monkeypatch, english, polish):
+def _two_tabs(monkeypatch, english, polish, fails=True):
     """Dune with this many English and Polish sources; TorBox has them all, but answers only the
     first question until a list is open."""
     import test_torbox
@@ -515,7 +531,7 @@ def _two_tabs(monkeypatch, english, polish):
     def second_fails(method, url, *rest):
         if "checkcached" in url:
             checks.append(url)
-            if len(checks) > 1 and not xbmcgui.select_calls:
+            if fails and len(checks) > 1 and not xbmcgui.select_calls:
                 return 500, {}, b"{}"
         return answer(method, url, *rest)
     http.set_transport(second_fails)
@@ -548,19 +564,22 @@ def test_what_torbox_answered_before_it_failed_is_kept(monkeypatch):
     assert rows.count("Ready to play") == 50 and rows.count("Not checked yet") == 20 and xbmcgui.notifications
 
 
-def test_cancel_is_seen_between_two_questions_to_torbox(monkeypatch):
-    """The Matrix, 431 sources on the stick: Cancel closed the window only after TorBox had answered for all (7.5 s)."""
+@pytest.mark.parametrize("button,asked", [(ids.PROGRESS_CANCEL, 1), (ids.PROGRESS_FOUND, 4)], ids=["Cancel", "Show"])
+def test_a_button_pressed_between_two_questions_to_torbox(monkeypatch, button, asked):
+    """The Matrix, 431 sources on the stick: Cancel closed the window only after TorBox had answered for all (7.5 s).
+    "Show what's found" does wait for them: without all answers there is no best pick."""
     from resources.lib import router
     from resources.lib.net import http
-    checks = _two_tabs(monkeypatch, 200, 0)
+    checks, lists_opened = _two_tabs(monkeypatch, 200, 0, fails=False), []
     answer = http._transport
 
-    def press_cancel(method, url, *rest):
+    def press(method, url, *rest):
         if "checkcached" in url:
             window = next(w for w in reversed(xbmcgui.xml_dialogs) if w.xml_file == "novaflix-progress.xml")
-            window.onClick(ids.PROGRESS_CANCEL)
+            window.onClick(button)
         return answer(method, url, *rest)
-    http.set_transport(press_cancel)
+    http.set_transport(press)
     xbmcaddon.settings["novaflix_look"] = True
+    monkeypatch.setattr(ui, "select_details", lambda *a, **k: lists_opened.append(a) or -1)
     router.dispatch(["plugin://plugin.video.novaflix/watch", "-1", "?type=movie&id=438631"])
-    assert len(checks) == 1 and not xbmcgui.select_calls and not xbmcgui.notifications
+    assert len(checks) == asked and len(lists_opened) == (button == ids.PROGRESS_FOUND) and not xbmcgui.notifications

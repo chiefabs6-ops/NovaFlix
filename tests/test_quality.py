@@ -174,6 +174,9 @@ def test_summary_for_the_details_line():
     ("Password.mkv", "junk name"),
     ("how.to.play.this.movie.mkv", "junk name"),
     ("Codec Pack.mkv", "junk name"),
+    ("readme.txt.mkv", "junk name"),
+    ("Read Me 1080p.mkv", "junk name"),
+    ("codecs required.mkv", "junk name"),
 ])
 def test_spam(name, kind):
     q = parse(name)
@@ -216,6 +219,9 @@ def test_quality_chips():
     assert quality.chips(quality.Quality(), 650_000_000) == ["650 MB"]
 
 
-@pytest.mark.parametrize("title", ["Password", "The Install", "Setup"])
-def test_a_junk_word_that_is_the_title_is_no_junk(title):
-    assert not parse(f"{title}.mkv", [title]).spam
+@pytest.mark.parametrize("name,title", [
+    ("Password.mkv", "Password"), ("The Install.mkv", "The Install"), ("Setup 01.mkv", "Setup"),
+    ("Dune - Download.mkv", "Dune"), ("Community - Instructions.mkv", "Community"),
+    ("\u0414\u044e\u043d\u0430 - download.mkv", "\u0414\u044e\u043d\u0430"), ("\u0414\u044e\u043d\u0430 - download.mkv", "Dune")])
+def test_a_junk_word_beside_or_in_the_title_is_no_junk(name, title):
+    assert not parse(name, [title]).spam

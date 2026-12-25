@@ -153,7 +153,7 @@ def best_and_groups(listed, sort, tier, cap_gb=0, checked=True):
 
 
 def _arrange(shown, cache, ready_first=True, list_unchecked=False):
-    """(playable, unchecked, blocked) — playable keeps ranking order, ready before download
+    """(playable, unchecked, blocked) — playable keeps ranking order, ready before download (spam after both)
     unless the owner picked another order. list_unchecked: the unchecked ones are among the playable too, last."""
     playable, unchecked, blocked = [], [], []
     for c in shown:
@@ -167,7 +167,8 @@ def _arrange(shown, cache, ready_first=True, list_unchecked=False):
                 continue
         playable.append((c, status))
     if ready_first:
-        playable.sort(key=lambda pair: _STATUS_ORDER.get(pair[1], len(_STATUS_ORDER)))
+        playable.sort(key=lambda pair: (bool(pair[0].quality and pair[0].quality.spam),
+                                        _STATUS_ORDER.get(pair[1], len(_STATUS_ORDER))))
     return playable, unchecked, blocked
 
 
