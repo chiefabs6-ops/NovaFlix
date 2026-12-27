@@ -14,7 +14,7 @@ import xbmc
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, card_moves, cards, dialogs, fill, ids, items, motion, wave
+from resources.lib.gui import actions, card_moves, cards, dialogs, fill, ids, items, motion, poster_flight, wave
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
@@ -121,6 +121,7 @@ class TitlePage:
         self.season_asked = None    # the season tab picked last: only its answer counts
         self.open_tab = 0           # which tab carries the mark of the open season
         self.place = fill.Place()   # of the episode row
+        self.flight = None          # where the picked poster is (gui/poster_flight.py), when known
         self._refreshing = threading.RLock()  # the loader, the ticker and a key press can refresh at the same time
         self.watch = PlaybackWatch()
         self.closed = False
@@ -156,6 +157,9 @@ class TitlePage:
                 self.window.close()
             return
         self._started = True
+        if self.flight:
+            self.window.setProperty("flying", "true")   # it needs the dark page, not the page's empty shapes
+            poster_flight.play(self.window, self.flight)
         self.window.setProperty("loading", "true")
         self.loader.start({"title": self._fetch}, self._deliver)
 
@@ -188,9 +192,14 @@ class TitlePage:
             return
         self.data = data
         self.avail.update(data["avail"])
-        self._fill_header()
-        self._fill_seasons()
-        self.refresh(opening=True)
+        try:
+            self._fill_header()
+            self._fill_seasons()
+            self.refresh(opening=True)
+        finally:
+            # The page is filled: with Animations on Full its parts slide up. The property stays, so a refresh, another season
+            # or a video plays nothing again.
+            self.window.setProperty("page_in", "true")
         self.window.setFocusId(ids.SHOW_PLAY)
 
     def _fill_header(self):
@@ -539,11 +548,13 @@ class TitlePage:
         self.loader.start({"onward": job}, deliver)
 
 
-def open_title(media_type, tmdb_id, loader=None, start_ticker=True):
+def open_title(media_type, tmdb_id, loader=None, start_ticker=True, flight=None):
+    """flight: where the picked poster stands (gui/poster_flight.py); it flies onto the page with Animations on Full."""
     window = TitleWindow("novaflix-show.xml", ui.addon().getAddonInfo("path"), "Default", "1080i")
     page = TitlePage(window, media_type, tmdb_id, loader or Loader())
     window.page = page
-    motion.mark(window)
+    if motion.mark(window):
+        page.flight = flight
     ticker = Ticker(page.tick)
     if start_ticker:
         ticker.start()

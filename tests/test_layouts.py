@@ -452,7 +452,7 @@ def test_home_rows_mode_shows_a_peek_of_the_focused_card():
     has = "Integer.IsGreater(Container(300).NumItems,0)"
     assert ends[f"Control.HasFocus(300) + {has}"] == "0,-226" and ends[f"Control.HasFocus(310) + {has}"] == "0,-566"
     assert ends[f"Control.HasFocus(310) + !{has}"] == "0,-236" and ends[f"!{has}"] == "0,-330"
-    tops = sorted(int(g.findtext("top")) for g in rows.findall("control"))
+    tops = sorted(int(g.findtext("top")) for rise in rows.findall("control") for g in rise.findall("control"))  # gui/intro.py
     assert tops == [690, 1020, 1440, 1860]
     card = ET.tostring(next(c for c in root.iter("control") if c.get("id") == "300").find("itemlayout"),
                        encoding="unicode")

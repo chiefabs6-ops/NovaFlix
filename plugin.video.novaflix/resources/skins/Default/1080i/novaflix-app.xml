@@ -71,6 +71,7 @@
 <control type="label"><left>184</left><top>300</top><width>1500</width><height>40</height><font>font12</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Container(330).ListItem.Property(meta_line)]</label></control>
 <control type="textbox"><left>184</left><top>348</top><width>960</width><height>70</height><font>font12</font><textcolor>FFD3D8DF</textcolor><label>$INFO[Container(330).ListItem.Property(plot)]</label></control>
 </control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="slide" start="0,30" end="0,0" time="300" delay="880" tween="cubic" easing="out"/></animation>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>690</height><animation effect="fade" start="100" end="0" time="200" condition="[Control.HasFocus(300) | Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)]" reversible="true">Conditional</animation><visible>String.IsEmpty(Window.Property(offline))</visible>
 <control type="label"><left>184</left><top>160</top><width>1000</width><height>36</height><font>font12</font><textcolor>FF35CDF5</textcolor><aligny>center</aligny><label>[B]$INFO[Window.Property(featured)][/B]</label><visible>!String.IsEmpty(Window.Property(hero_title))</visible></control>
 <control type="image"><left>184</left><top>200</top><width>760</width><height>125</height><texture background="true">$INFO[Window.Property(hero_logo)]</texture><aspectratio align="left" aligny="bottom">keep</aspectratio><fadetime>300</fadetime><visible>!String.IsEmpty(Window.Property(hero_logo))</visible></control>
@@ -125,6 +126,7 @@
 <control type="image"><left>0</left><top>0</top><width>8</width><height>8</height><texture colordiffuse="47FFFFFF">av-dot.png</texture><visible>!String.IsEqual(Window.Property(hero_index),4) + Integer.IsGreater(Window.Property(hero_count),4)</visible></control>
 </control>
 </control>
+</control>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-330" time="0" condition="!Integer.IsGreater(Container(300).NumItems,0)">Conditional</animation>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-226" time="240" tween="linear" condition="Control.HasFocus(300) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-566" time="240" tween="linear" condition="Control.HasFocus(310) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
@@ -133,6 +135,7 @@
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-656" time="240" tween="linear" condition="Control.HasFocus(320) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-1406" time="240" tween="linear" condition="Control.HasFocus(330) + Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
 <control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-1076" time="240" tween="linear" condition="Control.HasFocus(330) + !Integer.IsGreater(Container(300).NumItems,0)" reversible="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="slide" start="0,30" end="0,0" time="300" delay="960" tween="cubic" easing="out"/></animation>
 <control type="group"><left>0</left><top>690</top><width>1920</width><height>330</height><animation effect="fade" start="100" end="0" time="200" condition="Control.HasFocus(310) | Control.HasFocus(320) | Control.HasFocus(330)" reversible="true">Conditional</animation><visible>Integer.IsGreater(Container(300).NumItems,0)</visible>
 <control type="label"><left>184</left><top>6</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_title)]</label></control>
 <control type="label"><left>184</left><top>50</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row0_status)]</label><visible>!String.IsEmpty(Window.Property(row0_status))</visible></control>
@@ -281,6 +284,8 @@
 </focusedlayout>
 </control>
 </control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="slide" start="0,30" end="0,0" time="300" delay="1040" tween="cubic" easing="out"/></animation>
 <control type="group"><left>0</left><top>1020</top><width>1920</width><height>420</height><animation effect="fade" start="100" end="0" time="200" condition="Control.HasFocus(320) | Control.HasFocus(330)" reversible="true">Conditional</animation>
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row1_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row1_status)]</label><visible>!String.IsEmpty(Window.Property(row1_status))</visible></control>
@@ -324,6 +329,8 @@
 </focusedlayout>
 </control>
 </control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="slide" start="0,30" end="0,0" time="300" delay="1120" tween="cubic" easing="out"/></animation>
 <control type="group"><left>0</left><top>1440</top><width>1920</width><height>420</height><animation effect="fade" start="100" end="0" time="200" condition="Control.HasFocus(330)" reversible="true">Conditional</animation>
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row2_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row2_status)]</label><visible>!String.IsEmpty(Window.Property(row2_status))</visible></control>
@@ -367,6 +374,8 @@
 </focusedlayout>
 </control>
 </control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="slide" start="0,30" end="0,0" time="300" delay="1200" tween="cubic" easing="out"/></animation>
 <control type="group"><left>0</left><top>1860</top><width>1920</width><height>420</height>
 <control type="label"><left>184</left><top>16</top><width>1200</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row3_title)]</label></control>
 <control type="label"><left>184</left><top>60</top><width>1200</width><height>36</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(row3_status)]</label><visible>!String.IsEmpty(Window.Property(row3_status))</visible></control>
@@ -408,6 +417,7 @@
 <control type="progress"><left>12</left><top>284</top><width>176</width><height>4</height><info>ListItem.Property(progress)</info><texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg><midtexture border="2" colordiffuse="FF00A6D6">av-bar.png</midtexture><visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>
 </control>
 </focusedlayout>
+</control>
 </control>
 </control>
 </control>
@@ -1324,5 +1334,20 @@
 <control type="label"><left>40</left><top>0</top><width>240</width><height>60</height><font>font12</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$ADDON[plugin.video.novaflix 30514]</label></control>
 </control>
     <!-- /gen:loading -->
+
+    <!-- NovaFlix opens (gui/intro.py): over everything, for its first 1.4 s -->
+    <!-- gen:intro -->
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="fade" start="100" end="0" time="400" delay="1000" tween="cubic" easing="out"/></animation><visible>!String.IsEmpty(Window.Property(intro))</visible>
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF05070A">av-white.png</texture></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>String.IsEqual(Window.Property(intro),play)</visible>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="zoom" start="100" end="85" time="450" delay="950" tween="cubic" easing="in" center="960,500"/></animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="fade" start="0" end="100" time="350" delay="0" tween="cubic" easing="out"/></animation>
+<control type="image"><left>820</left><top>360</top><width>280</width><height>280</height><texture>av-logo.png</texture><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="zoom" start="170" end="100" time="450" delay="0" tween="cubic" easing="out" center="960,500"/></animation></control>
+</control>
+</control>
+<control type="image"><left>780</left><top>668</top><width>360</width><height>4</height><texture colordiffuse="FF00A6D6">av-white.png</texture><animation type="Conditional" condition="String.IsEqual(Window.Property(intro),play)" reversible="false"><effect type="zoom" start="0,100" end="100,100" time="450" delay="350" tween="cubic" easing="inout" center="780,670"/></animation></control>
+</control>
+</control>
+    <!-- /gen:intro -->
   </controls>
 </window>

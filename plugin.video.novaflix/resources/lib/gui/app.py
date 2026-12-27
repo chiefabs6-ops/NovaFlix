@@ -8,7 +8,7 @@ import copy
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, card_moves, dialogs, fill, ids, items, lists, motion, wave
+from resources.lib.gui import actions, card_moves, dialogs, fill, ids, intro, items, lists, motion, wave
 from resources.lib.gui.checks import AvailabilityChecks
 from resources.lib.gui.home import HomeView
 from resources.lib.gui.related import RelatedView
@@ -377,6 +377,7 @@ class App:
     def on_init(self):
         if self._started:  # Kodi calls onInit again after the title page or fullscreen video
             ui.left_a_video()
+            intro.end(self.window)
             self.wave.end()
             if self.view in ("grid", "related", "search"):
                 self.focus_view()
@@ -385,6 +386,7 @@ class App:
                 self.run(("title",) + key)
             return
         self._started = True
+        intro.play(self.window)
         self.show_home()
         if self.open_title:
             key, self.open_title = self.open_title, None
@@ -520,6 +522,7 @@ class App:
         if self._busy > 1:
             return  # a press that waited until a page or popup had opened on top
         action_id, focus = action.getId(), fill.focus_id(self.window)
+        intro.end(self.window, action_id)  # and the press does its normal job
         if action_id in WAVE_ENDS:
             self.wave.end()  # and the press does its normal job
             self.home.end_move()
@@ -545,6 +548,7 @@ class App:
                 self.grid.maybe_more()
 
     def on_click(self, control_id):
+        intro.end(self.window)
         if VIEW_OF.get(control_id, self.view) != self.view or self._busy > 1:
             return  # a hidden control, or a second press that waited until a page or popup had opened on top
         self.wave.end()
@@ -599,8 +603,9 @@ class App:
             actions.open_settings()
             motion.mark(self.window)  # Animations may have changed; other windows ask when they open
         elif kind == "title":
-            from resources.lib.gui import title
-            result = title.open_title(action[1], action[2])
+            from resources.lib.gui import poster_flight, title
+            place = poster_flight.from_app(self, action[1], action[2])   # the card picked, if there is one
+            result = title.open_title(action[1], action[2], **({"flight": place} if place else {}))
             if result:
                 self.run(result)
             else:
@@ -746,7 +751,7 @@ def run(title_key=None):
     window = AppWindow("novaflix-app.xml", ui.addon().getAddonInfo("path"), "Default", "1080i")
     app = App(window, title_key=actions.parse_title_key(title_key) if title_key else None)
     window.app = app
-    motion.mark(window)
+    intro.prepare(window, title_key)
     ticker = Ticker(app.tick)
     ticker.start()
     ui.set_window_property(GUI_PROPERTY, "true")  # End episode: this window opens the title page

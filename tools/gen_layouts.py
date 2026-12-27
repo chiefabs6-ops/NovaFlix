@@ -32,6 +32,7 @@ OK, WARN, BAD = "FF3FD28F", "FFF5B04F", "FFFF6B7A"
 TRACK, CLEAR = "40FFFFFF", "00FFFFFF"   # the ground of a progress bar; nothing at all
 # NovaFlix's look for the big moves it shares with AniVerse (tools/motion_screens.py)
 LOOK = motion_screens.Look(ground=GROUND, surface=S2, accent=CYAN, ink=INK, ink2=INK2, ink3=INK3, ok=OK, track="33FFFFFF")
+intro_rise = motion_screens.intro_rise
 # ... and for its small ones (tools/layout_parts.py)
 MOTION_FULL = "String.IsEqual(Window.Property(motion),full)"   # gui/motion.py: the big animations are on
 MOVES_NOW = parts.moves_now("novaflix")
@@ -576,18 +577,17 @@ def home():
         _hero_dots(),
     )
     rows = lines(
-        group(0, ROW_TOPS[0], 1920, 330, lines(_row_title(0, 6), card_list(300, X - PAD, 50, 1920 - X + PAD, "wide",
-                                                                 _nav(left=100, up=HERO_UP, down=310))),
-              visible=HAS_CONTINUE, extra=_fade_above(300)),
-        group(0, ROW_TOPS[1], 1920, 420, lines(_row_title(1, 16), card_list(
+        intro_rise(group(0, ROW_TOPS[0], 1920, 330, lines(_row_title(0, 6), card_list(
+            300, X - PAD, 50, 1920 - X + PAD, "wide", _nav(left=100, up=HERO_UP, down=310))),
+                         visible=HAS_CONTINUE, extra=_fade_above(300)), 1),
+        intro_rise(group(0, ROW_TOPS[1], 1920, 420, lines(_row_title(1, 16), card_list(
             310, X - PAD, 60, 1920 - X + PAD, "poster",
             _nav(left=100, up=[(HAS_CONTINUE, 300), (f"!{HAS_CONTINUE} + {MANY_HEROES}", 204),
-                               (f"!{HAS_CONTINUE} + !{MANY_HEROES}", 201)], down=320))), extra=_fade_above(310)),
-        group(0, ROW_TOPS[2], 1920, 420, lines(_row_title(2, 16), card_list(320, X - PAD, 60, 1920 - X + PAD, "poster",
-                                                                  _nav(left=100, up=310, down=330))),
-              extra=_fade_above(320)),
-        group(0, ROW_TOPS[3], 1920, 420, lines(_row_title(3, 16), card_list(330, X - PAD, 60, 1920 - X + PAD, "poster",
-                                                                  _nav(left=100, up=320)))),
+                               (f"!{HAS_CONTINUE} + !{MANY_HEROES}", 201)], down=320))), extra=_fade_above(310)), 2),
+        intro_rise(group(0, ROW_TOPS[2], 1920, 420, lines(_row_title(2, 16), card_list(
+            320, X - PAD, 60, 1920 - X + PAD, "poster", _nav(left=100, up=310, down=330))), extra=_fade_above(320)), 3),
+        intro_rise(group(0, ROW_TOPS[3], 1920, 420, lines(_row_title(3, 16), card_list(
+            330, X - PAD, 60, 1920 - X + PAD, "poster", _nav(left=100, up=320)))), 4),
     )
     skeleton = lines(*[img(l, t, w, h, "av-r10.png", S2, border=10, extra=PULSE) for l, t, w, h in (
         (X, 170, 200, 24), (X, 214, 560, 96), (X, 345, 460, 56), (X, 430, 620, 22), (X, 466, 540, 22),
@@ -604,9 +604,9 @@ def home():
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
         '<!-- board 2: with a row focused, its focused card shows above the rows -->',
         *home_peeks(),
-        group(0, 0, 1920, 690, hero, visible="String.IsEmpty(Window.Property(offline))",
-              extra='<animation effect="fade" start="100" end="0" time="200" '
-                    f'condition="{rows_focus}" reversible="true">Conditional</animation>'),
+        intro_rise(group(0, 0, 1920, 690, hero, visible="String.IsEmpty(Window.Property(offline))",
+                         extra='<animation effect="fade" start="100" end="0" time="200" '
+                               f'condition="{rows_focus}" reversible="true">Conditional</animation>'), 0),
         # The rows at fixed places (a grouplist only draws what fits inside it and keeps its own scroll, which
         # left the next row hidden and the rows out of place on the way back up). Without Continue Watching the
         # rows move up into its place; with a row focused its title lands at y 470 under the peek.
@@ -1085,6 +1085,25 @@ def lowered(button):
     return button.replace("<height>78</height>", f"<top>{ROOM}</top><height>78</height>", 1)
 
 
+# The page opens, Animations on Full: its parts slide up one after another once it is filled (gui/title.py sets page_in once)
+PAGE_IN = "!String.IsEmpty(Window.Property(page_in))"
+ARRIVE_DELAYS = {"title": 150, "details": 220, "buttons": 290, "episodes": 360}
+
+
+def _arrive(part, *children):
+    timing = f'delay="{ARRIVE_DELAYS[part]}" time="450" tween="cubic" easing="out"'
+    return group(0, 0, 1920, 1080, lines(*children), extra=one_move(
+        "Conditional", f'type="fade" start="0" end="100" {timing}', f'type="slide" start="0,40" end="0,0" {timing}',
+        condition=f"{MOTION_FULL} + {PAGE_IN}", reversible=False))
+
+
+def poster_flight():
+    """The overlay the picked poster flies in (gui/poster_flight.py gives it its picture, place and animations): empty here, so
+    it draws nothing by itself."""
+    return ('<control type="image" id="540"><left>0</left><top>0</top><width>1</width><height>1</height>'
+            '<texture></texture><aspectratio>scale</aspectratio></control>')
+
+
 def show():
     logo = "!String.IsEmpty(Window.Property(logo))"
     skeleton = lines(*[img(l, t, w, h, "av-r10.png", S2, border=10, extra=PULSE) for l, t, w, h in (
@@ -1105,15 +1124,15 @@ def show():
         img(0, 0, 1920, 1080, "av-shade-hero.png"),
         img(0, 0, 1920, 1080, "av-shade-bottom.png"),
         group(0, 0, 1920, 1080, lines(
-            lbl(X, 120, 1500, 36, "font12", CYAN_HI,
+            _arrive("title", lbl(X, 120, 1500, 36, "font12", CYAN_HI,
                 "[B]$INFO[Window.Property(kind)][/B]$INFO[Window.Property(alt),   [COLOR " + INK2 + "],[/COLOR]]"
                 "$INFO[Window.Property(dub),   [COLOR " + WARN + "],[/COLOR]]"),
             img(X, 160, 760, 140, "$INFO[Window.Property(logo)]", visible=logo,
                 extra='<aspectratio align="left" aligny="bottom">keep</aspectratio><fadetime>300</fadetime>').replace(
                 "<texture>", '<texture background="true">'),
             lbl(X, 160, 1300, 140, "font52_title", INK, "$INFO[Window.Property(title)]", aligny="bottom",
-                visible=neg(logo)),
-            lbl(X, 316, 1500, 44, "font12", INK2, "$INFO[Window.Property(meta_line)]"),
+                visible=neg(logo))),
+            _arrive("details", lbl(X, 316, 1500, 44, "font12", INK2, "$INFO[Window.Property(meta_line)]"),
             # the plot: Up from the buttons focuses it (a highlight and a ring), then it scrolls through
             # the whole text; Down goes back to the buttons
             img(X - 16, 390, 1132, 122, "av-r10.png", "B3141A21", border=10, visible="Control.HasFocus(520)"),
@@ -1127,9 +1146,9 @@ def show():
             f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[Window.Property(plot)]</label>'
             '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll>'
             f'<visible>![{EP_FOCUS}]</visible>{FADE_SWAP}</control>',
-            episode_focus(),
+            episode_focus()),
             # room above and below for My List's sparks; usecontrolcoords, or Kodi puts every button at 0,0
-            f'<control type="grouplist"><left>{X - 6}</left><top>{554 - ROOM}</top><width>1650</width><height>{78 + 2 * ROOM}</height>'
+            _arrive("buttons", f'<control type="grouplist"><left>{X - 6}</left><top>{554 - ROOM}</top><width>1650</width><height>{78 + 2 * ROOM}</height>'
             '<orientation>horizontal</orientation><itemgap>8</itemgap><usecontrolcoords>true</usecontrolcoords>'
             + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>'
             # board 1: the buttons step back while the seasons or episodes have focus
@@ -1139,8 +1158,8 @@ def show():
             list_button(),
             lowered(row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
                                visible="!String.IsEmpty(Window.Property(has_related))")),
-            "</control>",
-            season_tabs(),
+            "</control>"),
+            _arrive("episodes", season_tabs(),
             lbl(X, 666, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
                 visible="!" + HAS_SEASONS),
             lbl(X, 738, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
@@ -1152,10 +1171,14 @@ def show():
                 '<itemlayout width="400" height="250">', episode_card(False), "</itemlayout>",
                 '<focusedlayout width="400" height="250">', episode_card(True), "</focusedlayout>",
                 "</control>"), extra=one_move("Conditional", _fade(100, 0, 0, 160), reversible=False,   # gui/title.py _change_season
-                                              condition=f"{MOTION_FULL} + !String.IsEmpty(Window.Property(leaving))")),
+                                              condition=f"{MOTION_FULL} + !String.IsEmpty(Window.Property(leaving))"))),
         ), visible="!String.IsEmpty(Window.Property(title))"),
-        # first load: the page's shapes; a season switch only shows the spinner
-        group(0, 0, 1920, 1080, skeleton, visible="String.IsEmpty(Window.Property(title))"),
+        # Full: nothing of the page shows before it is filled, or its parts would be there and then slide up
+        img(0, 0, 1920, 1080, "av-white.png", GROUND, visible=f"{MOTION_FULL} + {neg(PAGE_IN)}",
+            extra='<animation effect="fade" start="100" end="0" time="150">Hidden</animation>'),
+        # first load: the page's shapes (a flying poster has the dark page for itself); a season switch only shows the spinner
+        group(0, 0, 1920, 1080, skeleton, visible=f"[String.IsEmpty(Window.Property(title)) | [{MOTION_FULL} + {neg(PAGE_IN)}]]"
+                                                  " + String.IsEmpty(Window.Property(flying))"),
         loading(),
     )
 
@@ -1543,7 +1566,9 @@ SECTIONS = {
     ("novaflix-app.xml", "push-grid"): menu_push,
     ("novaflix-app.xml", "grid"): grid,
     ("novaflix-app.xml", "loading"): loading,
+    ("novaflix-app.xml", "intro"): lambda: motion_screens.intro(LOOK),
     ("novaflix-show.xml", "show"): show,
+    ("novaflix-show.xml", "poster-flight"): poster_flight,
     ("novaflix-sources.xml", "sources"): sources,
     ("novaflix-confirm.xml", "confirm"): confirm,
     ("novaflix-menu.xml", "menu"): menu,
