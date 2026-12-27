@@ -13,7 +13,7 @@ import threading
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, cards, dialogs, fill, ids, items
+from resources.lib.gui import actions, cards, dialogs, fill, ids, items, wave
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
@@ -110,6 +110,7 @@ class TitlePage:
         self.done_before = False    # ... and were already when the season was opened or the video began
         self._busy = 0              # > 0 while a key press or click is handled (and any popup it opened)
         self.season_asked = None    # the season tab picked last: only its answer counts
+        self.open_tab = 0           # which tab carries the mark of the open season
         self.place = fill.Place()   # of the episode row
         self._refreshing = threading.RLock()  # the loader, the ticker and a key press can refresh at the same time
         self.watch = PlaybackWatch()
@@ -209,16 +210,18 @@ class TitlePage:
         if len(choices) < 2:
             return
         control = self.window.getControl(ids.SHOW_SEASON)
-        there = control.size() == len(choices)  # another season: the tabs stay, with focus and place, the mark moves
-        tabs = [control.getListItem(n) if there else xbmcgui.ListItem(label=label, offscreen=True)
-                for n, (_, label) in enumerate(choices)]
-        for tab, (number, _) in zip(tabs, choices):
-            tab.setProperty("current", "true" if number == self.data["season"] else "")
         current = next((n for n, (number, _) in enumerate(choices) if number == self.data["season"]), 0)
-        if not there:
-            fill.Place().refill(self.window, ids.SHOW_SEASON, tabs, current)
-        elif fill.focus_id(self.window) != ids.SHOW_SEASON:
-            control.selectItem(current)
+        before, self.open_tab = self.open_tab, current
+        if control.size() == len(choices):  # another season: the tabs stay, with focus and place, the mark moves
+            for n, mark in ((before, ""), (current, "true")):
+                wave.shown_card(self.window, ids.SHOW_SEASON, n).setProperty("current", mark)
+            if fill.focus_id(self.window) != ids.SHOW_SEASON:
+                control.selectItem(current)
+            return
+        tabs = [xbmcgui.ListItem(label=label, offscreen=True) for _, label in choices]
+        for n, tab in enumerate(tabs):
+            tab.setProperty("current", "true" if n == current else "")
+        fill.Place().refill(self.window, ids.SHOW_SEASON, tabs, current)
 
     def _season_label(self):
         season = self.data["season"]
@@ -236,7 +239,7 @@ class TitlePage:
         if not self.data:
             return
         title, season = self.data["title"], self.data["season"]
-        states = WatchHistory(paths.profile_dir()).states(*self.ident)
+        states, before = WatchHistory(paths.profile_dir()).states(*self.ident), self.cards
         if self.is_movie:
             state = states.get((0, 0))
             self.cards = [cards.title_movie_card(title, state, ui.string)]
@@ -273,12 +276,13 @@ class TitlePage:
             if known and not self.is_movie:
                 words = cards.availability_text(known, card_season, number, ui.string, title_page=True)
                 card.avail_text = words.split(" · ", 1)[-1]
-        entries = items.to_listitems(self.cards)  # built first: the row must not stand empty meanwhile
-        if opening:
-            position = next((n for n, card in enumerate(self.cards) if card.action[3] == self.next[0]), 0)
-        else:
-            position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
-        self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
+        if opening or not items.update(self.window, ids.SHOW_EPISODES, before, self.cards):
+            entries = items.to_listitems(self.cards)  # built first: the row must not stand empty meanwhile
+            if opening:
+                position = next((n for n, card in enumerate(self.cards) if card.action[3] == self.next[0]), 0)
+            else:
+                position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
+            self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
         self.window.setProperty("play_label", label)
         self.window.setProperty("season_label", self._season_label())
         self.window.setProperty("episodes_title", self._season_label())

@@ -4,7 +4,7 @@ episode is checked once per screen load; the card's label and action change in p
 arrives. Grids check the rows around the selection as the owner scrolls. One failed check only affects
 its card."""
 
-from resources.lib.gui import cards, ids
+from resources.lib.gui import cards, ids, wave
 from resources.lib.kodi import ui
 from resources.lib.sources import availability
 
@@ -29,6 +29,12 @@ class AvailabilityChecks:
         if position >= 0:
             columns = ids.GRID_COLUMNS[control_id]
             self.watch(control_id, page_cards, position - position % columns, GRID_ROWS * columns)
+
+    def fill_in(self, page_cards):
+        """What this page has already found out, on newer cards before they are shown: they would say "Checking..." again."""
+        for card in page_cards:
+            if card.avail == "checking" and card.check in self.results:
+                cards.apply_availability(card, self.results[card.check], ui.string)
 
     def watch(self, control_id, page_cards, start=0, count=MAX_CHECKS):
         """Cards were just put into control_id (or the selection moved): apply known results,
@@ -63,8 +69,7 @@ class AvailabilityChecks:
 
     def _apply(self, control_id, index, card, result):
         cards.apply_availability(card, result, ui.string)
-        control = self.app.window.getControl(control_id)
-        if index < control.size():
-            item = control.getListItem(index)
+        if index < self.app.window.getControl(control_id).size():
+            item = wave.shown_card(self.app.window, control_id, index)
             item.setLabel2(card.label2)
             item.setProperty("avail", card.avail)

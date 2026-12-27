@@ -261,10 +261,10 @@ def wide_card(width, height, focused, episode=False, cid=None):
         lbl(38, height - 56, width - 58, 36, "font12", INK2, "$INFO[ListItem.Label2]",
             visible="!String.IsEmpty(ListItem.Property(avail))"),
         f'<control type="progress"><left>20</left><top>{height - 16}</top><width>{width - 40}</width><height>4</height>'
-        '<info>ListItem.PercentPlayed</info>'
+        '<info>ListItem.Property(played)</info>'
         '<texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg>'
         f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
-        '<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible></control>',
+        '<visible>Integer.IsGreater(ListItem.Property(played),0)</visible></control>',
     ]
     if episode:  # an announced episode, not aired yet: dimmed
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",

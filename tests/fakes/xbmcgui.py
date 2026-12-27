@@ -37,6 +37,12 @@ class ListItem:
         self.properties = {}
         self.tag = InfoTagVideo()
         self.context_menu = []
+        self.offscreen = offscreen
+        self.shown = False     # in a list on the screen (Control.addItems)
+
+    def _change(self):
+        """Kodi draws a shown card while Python runs; one made with offscreen=True is changed without Kodi's lock."""
+        assert not (self.shown and self.offscreen), "a shown card changed without Kodi's lock: gui/wave.py shown_card"
 
     def getVideoInfoTag(self):
         return self.tag
@@ -50,14 +56,46 @@ class ListItem:
     def getLabel2(self):
         return self.label2
 
+    def setLabel(self, label):  # xbmcgui.ListItem.setLabel
+        self._change()
+        self.label = label
+
     def setLabel2(self, label2):
+        self._change()
         self.label2 = label2
 
     def setArt(self, art):
+        self._change()
         self.art.update(art)
 
     def setProperty(self, key, value):
+        self._change()
         self.properties[key] = value
+
+    def getProperty(self, key):
+        return self.properties.get(key, "")
+
+
+class _LockedCard:
+    """WindowXML.getListItem: another handle on the same card, with Kodi's lock."""
+
+    def __init__(self, item):
+        self._item = item
+
+    def getLabel(self):
+        return self._item.label
+
+    def setLabel(self, label):
+        self._item.label = label
+
+    def setLabel2(self, label2):
+        self._item.label2 = label2
+
+    def setArt(self, art):
+        self._item.art.update(art)
+
+    def setProperty(self, key, value):
+        self._item.properties[key] = value
 
 
 window_properties = {}
@@ -155,13 +193,19 @@ class Control:
     def addItems(self, items):
         # Like Kodi: ControlList.addItems re-binds the whole container (GUI_MSG_LABEL_BIND),
         # which selects the first item again.
-        self.items.extend(items)
+        for item in items:
+            self.addItem(item)
         self.selected = 0
 
     def addItem(self, item):
         self.items.append(item)
+        if isinstance(item, ListItem):
+            item.shown = True
 
     def reset(self):
+        for item in self.items:
+            if isinstance(item, ListItem):
+                item.shown = False
         self.items.clear()
         self.selected = 0
 
@@ -244,7 +288,18 @@ class WindowXMLDialog:
 
 
 class WindowXML(WindowXMLDialog):
-    pass
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.own_list = []   # WindowXML's own list
+
+    def addItem(self, item, position=None):
+        self.own_list.append(item)
+
+    def getListItem(self, position):
+        return _LockedCard(self.own_list[position])
+
+    def removeItem(self, position):
+        del self.own_list[position]
 
 
 xml_dialogs = []
