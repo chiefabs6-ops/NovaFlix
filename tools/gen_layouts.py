@@ -241,14 +241,15 @@ AVAIL_DOTS = (("available", OK), ("upcoming", WARN), ("sub_only", INK2), ("unava
 EPISODE_TAGS = (("next", CYAN_HI, 96), ("new", OK, 58), ("upcoming", INK2, 116))
 
 
-def tag_pill(left, top):
-    """The one tag look everywhere: small coloured words on the watched tick's see-through dark."""
+def tag_pill(left, top, prop="tag", tags=EPISODE_TAGS):
+    """The one tag look everywhere: small coloured words on the watched tick's see-through dark. prop: "was_tag" is the one a
+    card had before it moves on (gui/cards.py)."""
     out = []
-    for tag, ink, tag_w in EPISODE_TAGS:
-        here = f"String.IsEqual(ListItem.Property(tag),{tag})"
+    for tag, ink, tag_w in tags:
+        here = f"String.IsEqual(ListItem.Property({prop}),{tag})"
         out += [img(left, top, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=here),
                 lbl(left, top, tag_w, 32, "font_flag", ink,
-                    "[B][UPPERCASE]$INFO[ListItem.Property(tag_label)][/UPPERCASE][/B]", align="center", visible=here)]
+                    f"[B][UPPERCASE]$INFO[ListItem.Property({prop}_label)][/UPPERCASE][/B]", align="center", visible=here)]
     return out
 
 
@@ -261,12 +262,13 @@ def card_progress(left, top, width):
             '<visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>')
 
 
-# -- what moves on a card after a video (gui/cards.py watched_motion; Animations on Full) --
+# -- what moves on a card after a video (gui/cards.py watched_motion, continue_motion; Animations on Full) --
 
 ME = "ListItem.Property"
 JUST_WATCHED = f"[String.IsEqual({ME}(just_watched),true) + {MOVES_NOW}]"
 MOVING_BAR = f"[!String.IsEmpty({ME}(bar_from)) + {MOVES_NOW}]"
 TAG_LEFT = f"[!String.IsEmpty({ME}(was_tag)) + {MOVES_NOW}]"
+FLIPS = f"[String.IsEqual({ME}(flip),true) + {MOVES_NOW}]"
 TAG_COMES = f"[String.IsEqual({ME}(tag_moves),true) + {MOVES_NOW}]"
 WATCHED = "String.IsEqual(ListItem.Property(watched),true)"
 STARTED = "Integer.IsGreater(ListItem.Property(played),0)"
@@ -289,14 +291,14 @@ def played_bar(width, height, visible, ground=True):
             f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture><visible>{visible}</visible></control>')
 
 
-def _moving_bar(width, height):
+def _moving_bar(width, height, visible=MOVING_BAR):
     """The bar from where it was: the fill (the full width once watched, and then it goes) zoomed from bar_from %."""
     fill = group(0, 0, width, height, lines(
         played_bar(width, height, f"!{JUST_WATCHED} + {STARTED}", ground=False),
         img(20, height - 16, width - 40, 4, "av-bar.png", CYAN, border=2, visible=JUST_WATCHED)),
                  extra=bar_runs(20, height - 16, 250, 300))
     return group(0, 0, width, height, lines(img(20, height - 16, width - 40, 4, "av-bar.png", TRACK, border=2), fill),
-                 visible=MOVING_BAR, extra=_once(JUST_WATCHED, _fade(100, 0, 640, 200)))
+                 visible=visible, extra=_once(JUST_WATCHED, _fade(100, 0, 640, 200)))
 
 
 def _watched_tick(width, height):
@@ -315,34 +317,53 @@ def _watched_tick(width, height):
 
 def _moving_tags(width, height):
     """The card's tag, faded in when UP NEXT arrives here; and the one it had, fading out, when it left."""
-    was = [img(14, 14, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=f"String.IsEqual({ME}(was_tag),{tag})")
-           + lbl(14, 14, tag_w, 32, "font_flag", ink, f"[B][UPPERCASE]$INFO[{ME}(was_tag_label)][/UPPERCASE][/B]",
-                 align="center", visible=f"String.IsEqual({ME}(was_tag),{tag})")
-           for tag, ink, tag_w in EPISODE_TAGS if tag == "next"]
+    was = tag_pill(14, 14, "was_tag", [t for t in EPISODE_TAGS if t[0] == "next"])
     return [group(0, 0, width, height, lines(*tag_pill(14, 14)), extra=_once(TAG_COMES, _fade(0, 100, 680, 200))),
             group(0, 0, width, height, lines(*was), visible=TAG_LEFT, extra=_once(TAG_LEFT, _fade(100, 0, 600, 150)))]
 
 
-def wide_card(width, height, focused, episode=False, cid=None):
-    """Continue Watching / episodes: the picture with its title, details and progress over it. episode: a card of the title
-    page, which gets its tick and its bar with a move."""
-    body = [
-        _wide_art(width, height),
+def _wide_words(width, height, focused, line="ListItem.Label2", avail="avail"):
+    """The title, and under it the line with the dot of its availability."""
+    return [
         lbl(20, height - 92, width - 40, 40, "font13", INK, "[B]$INFO[ListItem.Label][/B]",
             extra="<scroll>true</scroll>" if focused else ""),
+        *[img(20, height - 42, 10, 10, "av-dot.png", colour, visible=f"String.IsEqual({ME}({avail}),{state})")
+          for state, colour in AVAIL_DOTS],
+        lbl(20, height - 56, width - 40, 36, "font12", INK2, f"$INFO[{line}]", visible=f"String.IsEmpty({ME}({avail}))"),
+        lbl(38, height - 56, width - 58, 36, "font12", INK2, f"$INFO[{line}]", visible=f"!String.IsEmpty({ME}({avail}))"),
     ]
-    for state, colour in AVAIL_DOTS:
-        body.append(img(20, height - 42, 10, 10, "av-dot.png", colour,
-                        visible=f"String.IsEqual(ListItem.Property(avail),{state})"))
-    body += [
-        lbl(20, height - 56, width - 40, 36, "font12", INK2, "$INFO[ListItem.Label2]",
-            visible="String.IsEmpty(ListItem.Property(avail))"),
-        lbl(38, height - 56, width - 58, 36, "font12", INK2, "$INFO[ListItem.Label2]",
-            visible="!String.IsEmpty(ListItem.Property(avail))"),
-        played_bar(width, height, f"{STARTED} + !{MOVING_BAR}" if episode else STARTED),
+
+
+def _two_faces(width, height, focused, ring, body):
+    """Home's card after a video. The next episode is known: the old face gets its tick and turns away, the new one comes round
+    in its place. A flat turn, by width: Kodi sees rotatey from the middle of the screen, and a card at its left edge goes askew.
+    A finished film (or a show with nothing more): the tick lands and the card fades away; then the row closes the gap."""
+    turn = f'type="zoom" center="{width // 2},{height // 2}" tween="cubic"'
+    old = group(0, 0, width, height, lines(
+        *ring, _wide_art(width, height), *_wide_words(width, height, focused, f"{ME}(was_line)", "was_avail"),
+        *tag_pill(14, 14, "was_tag"),
+        img(20, height - 16, width - 40, 4, "av-bar.png", TRACK, border=2),
+        group(0, 0, width, height, img(20, height - 16, width - 40, 4, "av-bar.png", CYAN, border=2),
+              extra=bar_runs(20, height - 16, 200, 300)),
+        stamp(width, height, FLIPS)), visible=FLIPS, extra=_once(
+            FLIPS, f'{turn} easing="in" start="100,100" end="1,100" delay="620" time="180"', _fade(100, 0, 800, 1)))
+    new = group(0, 0, width, height, lines(*ring, *body), extra=_once(
+        FLIPS, f'{turn} easing="out" start="1,100" end="100,100" delay="800" time="240"', _fade(0, 100, 800, 1)))
+    tick = group(0, 0, width, height, stamp(width, height, JUST_WATCHED), visible=JUST_WATCHED)
+    return group(0, 0, width, height, lines(new, old, tick), extra=_once(JUST_WATCHED, _fade(100, 0, 760, 240)))
+
+
+def wide_card(width, height, focused, episode=False, cid=None, turns_over=False):
+    """Continue Watching / episodes: the picture with its title, details and progress over it. episode: a card of the title
+    page, which gets its tick and its bar with a move. turns_over: Home's (_two_faces)."""
+    moving_bar = MOVING_BAR if episode else f"[{MOVING_BAR} + {neg(FLIPS)}]"
+    body = [
+        _wide_art(width, height),
+        *_wide_words(width, height, focused),
+        played_bar(width, height, f"{STARTED} + {neg(moving_bar)}" if episode or turns_over else STARTED),
     ]
-    if episode:
-        body.append(_moving_bar(width, height))
+    if episode or turns_over:
+        body.append(_moving_bar(width, height, moving_bar))
     if episode:  # an announced episode, not aired yet: dimmed
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",
                            visible="String.IsEqual(ListItem.Property(tag),upcoming)"
@@ -353,9 +374,10 @@ def wide_card(width, height, focused, episode=False, cid=None):
             "<texture", '<texture diffuse="av-mask-wide10.png"', 1)
         body.insert(1, group(0, 0, width, height, dim, extra=_once(JUST_WATCHED, _fade(0, 100, 480, 220))))
         body.append(_watched_tick(width, height))
+    ring = [img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
+                visible=f"Control.HasFocus({cid})")] if focused else []
+    body = [_two_faces(width, height, focused, ring, body)] if turns_over else ring + body
     if focused:
-        body.insert(0, img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
-                           visible=f"Control.HasFocus({cid})"))
         return group(PAD, 16, width, height, "\n".join(body), extra=zoom_when(f"Control.HasFocus({cid})", 104, "auto"))
     return group(PAD, 16, width, height, "\n".join(body))
 
@@ -387,10 +409,10 @@ def poster_card(width, height, focused, cid=None):
 
 
 def card_list(control_id, left, top, width, kind, nav, item_gap=20, wave=False):
-    """A horizontal row of `kind` cards ('wide' 420x236 or 'poster' 200x300). wave: its cards arrive one after another when
-    the page opens."""
+    """A horizontal row of `kind` cards ('wide' 420x236: Home's Continue Watching; or 'poster' 200x300). wave: its cards arrive
+    one after another when the page opens."""
     cw, ch = (420, 236) if kind == "wide" else (200, 300)
-    look = wide_card if kind == "wide" else poster_card
+    look = functools.partial(wide_card, turns_over=True) if kind == "wide" else poster_card
     height = ch + 30
 
     def build(width, card_height, focused, cid):

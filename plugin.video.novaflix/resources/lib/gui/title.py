@@ -9,13 +9,12 @@ once per page and shown under the buttons; episodes with a saved result get a do
 import contextlib
 import datetime
 import threading
-import time
 
 import xbmc
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, cards, dialogs, fill, ids, items, motion, wave
+from resources.lib.gui import actions, card_moves, cards, dialogs, fill, ids, items, motion, wave
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
@@ -25,10 +24,7 @@ from resources.lib.storage.watching import WatchHistory
 
 MOTION_S = 1.2        # a card's moves have this long (tools/gen_layouts.py: under 0.9 s)
 LEAVE_S = 0.18        # another season: the old row has faded out by then (tools/gen_layouts.py show, 160 ms)
-SAVED_WAIT_S = 3.0    # longest wait for the service to save what was watched
 MOVES = ("bar_from", "just_watched", "was_tag", "was_tag_label", "tag_moves", wave.WAVE)   # what makes a card move
-
-_clock = time.monotonic
 
 
 def _pause(seconds):
@@ -130,9 +126,7 @@ class TitlePage:
         self.closed = False
         # Animations on Full. The row as it was when a video began, until the service has saved; then what a refresh compares
         self._before = self._played = None
-        self._wait_until = 0.0      # > 0 between the end of a video and the service's word that it has saved
-        self._moves = None          # while cards move: their mark (gui/motion.py)
-        self._settle_at = 0.0
+        self.moves = card_moves.CardMoves(window, ids.SHOW_EPISODES, MOVES, MOTION_S)
         self._row_due = False       # a refresh came while they moved, and it needs new cards
         self._leave_due = False     # the season is done: on to the next when the tick has landed
         self._arriving = False      # another season: its cards arrive one after another
@@ -317,16 +311,16 @@ class TitlePage:
     def _fill_row(self, shown, states, opening):
         """The row: the same cards change in place, others fill it. While cards move, only words change."""
         moves = {} if opening else self._motion_of(shown, states)
-        if self._moves is not None and not moves and not opening:
+        if self.moves.running and not moves and not opening:
             if items.update(self.window, ids.SHOW_EPISODES, self.cards, shown):
                 self.cards = shown
             else:
                 self._row_due = True   # new cards would end the move
             return
-        self._settle()
+        self.moves.end()
         self._row_due = False
         if not opening and items.update(self.window, ids.SHOW_EPISODES, self.cards, shown,
-                                        first=(lambda: self._move_shown(moves)) if moves else None):
+                                        first=lambda: self.moves.on_shown(moves)):
             self.cards = shown
             return
         entries = items.to_listitems(shown)  # built first: the row must not stand empty meanwhile
@@ -337,32 +331,9 @@ class TitlePage:
                 moves = {n: {wave.WAVE: turn} for n, turn in wave.columns(len(shown), position).items()}
         else:
             position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
-        for n, properties in moves.items():
-            for name, value in properties.items():
-                entries[n].setProperty(name, value)
-        if moves:
-            self._start_moves([entries[n] for n in moves])
+        self.moves.on_new(entries, moves)
         self.cards = shown
         self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
-
-    def _move_shown(self, moves):
-        """Cards that are there move. What an earlier move left on them goes: with the new mark it would play again."""
-        moving = []
-        for n, properties in moves.items():
-            card = wave.shown_card(self.window, ids.SHOW_EPISODES, n)
-            for name in MOVES:
-                card.setProperty(name, properties.get(name, ""))
-            moving.append(card)
-        self._start_moves(moving)
-
-    def _start_moves(self, entries):
-        self._moves, self._settle_at = motion.begin(entries), _clock() + MOTION_S
-
-    def _settle(self):
-        """The cards are simply there: moving through the row never plays it again."""
-        mark, self._moves = self._moves, None
-        if mark is not None:
-            motion.end(mark)
 
     def _snapshot(self):
         """(the row as it is shown, what the history says of its episodes), to compare with after a video or a mark."""
@@ -417,7 +388,7 @@ class TitlePage:
     def on_click(self, control_id):
         if not self.data:
             return
-        self._settle()
+        self.moves.end()
         media_type, tmdb_id = self.ident
         if control_id == ids.SHOW_PLAY and (self.data["episodes"] or self.is_movie):
             if self.is_movie:
@@ -499,7 +470,7 @@ class TitlePage:
     def on_action(self, action):
         if action.getId() != ids.ACTION_SELECT:
             self.place.moved()
-            self._settle()   # any key ends the move
+            self.moves.end()   # any key ends the move
         if action.getId() in ids.ACTION_BACK:
             if not ui.back_is_held():  # else meant for the popup that just closed, or a video is about to open
                 self.window.close()
@@ -518,7 +489,7 @@ class TitlePage:
         choice = dialogs.menu(card.label, [ui.string(30222 if card.watched else 30221), ui.string(30230)])
         if choice == 0:
             if not card.watched and self.window.getProperty(motion.PROPERTY):
-                self._settle()
+                self.moves.end()
                 self._played = self._snapshot()   # marking by hand plays the tick too
             WatchHistory(paths.profile_dir()).mark(*self.ident, season, episode, not card.watched)
             self.refresh()
@@ -531,17 +502,11 @@ class TitlePage:
             self.result = ("grid", f"search:{text}")
             self.window.close()
             return
-        playing, ended = self.watch.playing, self.watch.ended()
+        playing, ended = self.watch.playing, self.watch.over(self._before is not None, card_moves._clock())
         if self.watch.playing and not playing:
             self.done_before = self.season_done
-            self._wait_until = 0.0
             self._before = self._snapshot() if self.cards and self.window.getProperty(motion.PROPERTY) else None
-        if ended and self._before is not None and not self.watch.saved:
-            self._wait_until, ended = _clock() + SAVED_WAIT_S, False   # the tick plays on what the service saves in a moment
-        elif self._wait_until and _clock() >= self._wait_until:
-            ended = True                                               # it had nothing to say
         if ended:
-            self._wait_until = 0.0
             self._played, self._before = self._before, None
             self.refresh()
             if self.data:
@@ -549,11 +514,11 @@ class TitlePage:
                 if self.season_done and not self.done_before and self.data["season"]:  # the specials have no next season
                     self.done_before = self._leave_due = True
         with self._refreshing:
-            if self._moves is not None and _clock() >= self._settle_at:
-                self._settle()
-            if self._row_due and self._moves is None:
+            if self.moves.due:
+                self.moves.end()
+            if self._row_due and not self.moves.running:
                 self.refresh()
-        if self._leave_due and self._moves is None:
+        if self._leave_due and not self.moves.running:
             self._leave_due = False
             self._leave_season()
 
@@ -587,5 +552,5 @@ def open_title(media_type, tmdb_id, loader=None, start_ticker=True):
         page.closed = True
         ticker.stop()
         page.loader.cancel()  # a late result must not report after the page is gone
-        page._settle()
+        page.moves.end()
     return page.result

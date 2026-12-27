@@ -120,6 +120,9 @@ class Ticker:
         self._stopped = True
 
 
+SAVED_WAIT_S = 3.0    # longest wait for the service to save what was watched
+
+
 class PlaybackWatch:
     """ended() is True right after video playback stops, and once more when the service has saved what was watched:
     Kodi closes the player first and tells the service a moment later."""
@@ -128,6 +131,7 @@ class PlaybackWatch:
         self.playing = False
         self.saved = False   # the last ended() came with the service's word that it has saved
         self._saved = ui.last_saved()
+        self._wait_until = 0.0   # over(): > 0 between the end of a video and the service's word
 
     def ended(self):
         was, self.playing = self.playing, bool(xbmc.getCondVisibility("Player.HasVideo"))
@@ -136,6 +140,20 @@ class PlaybackWatch:
         before, self._saved = self._saved, ui.last_saved()
         self.saved = before != self._saved
         return was or self.saved
+
+    def over(self, wait, now):
+        """ended(), and with wait only once: when the service has saved what was watched, or SAVED_WAIT_S after a video of which
+        it says nothing. A move plays on what it has saved; before that the history can be some seconds old."""
+        ended = self.ended()
+        if self.playing:
+            self._wait_until = 0.0
+        elif ended and wait and not self.saved:
+            self._wait_until, ended = now + SAVED_WAIT_S, False
+        elif self._wait_until and now >= self._wait_until:
+            ended = True
+        if ended:
+            self._wait_until = 0.0
+        return ended
 
 
 def report(error, where):

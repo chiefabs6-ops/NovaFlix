@@ -8,7 +8,7 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
-from resources.lib.gui import ids, loader, motion, title as title_view, wave
+from resources.lib.gui import card_moves, ids, loader, motion, title as title_view, wave
 from resources.lib.kodi import paths, ui
 from resources.lib.sources import availability as av
 from resources.lib.storage.watching import WatchHistory
@@ -22,7 +22,7 @@ LENGTH = 3000.0
 @pytest.fixture
 def clock(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(title_view, "_clock", lambda: now[0])
+    monkeypatch.setattr(card_moves, "_clock", lambda: now[0])
     return now
 
 
@@ -111,7 +111,7 @@ def test_a_service_that_says_nothing_is_not_waited_for_long(clock):
     begin(page)
     save(1, 900)
     close(page)
-    clock[0] += title_view.SAVED_WAIT_S
+    clock[0] += loader.SAVED_WAIT_S
     page.tick()
     assert moving(page) == {0: {"bar_from": "0"}} and episodes(page)[0].properties["played"] == "30"
 

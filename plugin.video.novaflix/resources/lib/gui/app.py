@@ -8,7 +8,7 @@ import copy
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, dialogs, fill, ids, items, lists, motion, wave
+from resources.lib.gui import actions, card_moves, dialogs, fill, ids, items, lists, motion, wave
 from resources.lib.gui.checks import AvailabilityChecks
 from resources.lib.gui.home import HomeView
 from resources.lib.gui.related import RelatedView
@@ -440,8 +440,8 @@ class App:
         self.wave.tick()
         if self.view == "home":
             self.home.tick(now)
-        if self.watch.ended():
-            self._refresh()
+        if self.watch.over(bool(self.window.getProperty(motion.PROPERTY)), card_moves._clock()):
+            self._refresh(played=not self._busy)  # a title page on top plays its own move
         if not self._busy:  # a dialog or the title page on top takes the phone's search itself
             text = actions.phone_search()
             if text:
@@ -452,6 +452,7 @@ class App:
     def _set_view(self, view, current):
         self.loader.cancel()  # results for the screen being left must not land on the new one
         self.wave.end()
+        self.home.drop_moves()
         self.window.setProperty("loading", "")  # nor does it take its "Loading" away any more
         self.view = view
         self.window.setProperty("view", view)
@@ -507,9 +508,9 @@ class App:
         Kodi moves the focus a frame later, so asking the window right away tells nothing."""
         return self._shown().focus()
 
-    def _refresh(self):
+    def _refresh(self, played=False):
         if self.view == "home":
-            self.home.refresh_continue()
+            self.home.refresh_continue(played)
         elif self.view == "grid":
             self.grid.refresh()
 
@@ -521,6 +522,7 @@ class App:
         action_id, focus = action.getId(), fill.focus_id(self.window)
         if action_id in WAVE_ENDS:
             self.wave.end()  # and the press does its normal job
+            self.home.end_move()
         if action_id != ids.ACTION_SELECT:
             self.home.place.moved()
             self.grid.place.moved()
@@ -546,6 +548,7 @@ class App:
         if VIEW_OF.get(control_id, self.view) != self.view or self._busy > 1:
             return  # a hidden control, or a second press that waited until a page or popup had opened on top
         self.wave.end()
+        self.home.end_move()
         if control_id == ids.SIDEBAR:
             position = self.window.getControl(ids.SIDEBAR).getSelectedPosition()
             if 0 <= position < len(self.sidebar):

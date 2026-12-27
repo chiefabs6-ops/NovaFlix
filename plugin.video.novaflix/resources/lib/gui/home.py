@@ -2,16 +2,28 @@
 """Home view of the app window: rotating hero (Trending, else another row) + Continue Watching, Trending, Popular shows
 and Popular movies rows. Rows load in the background, each on its own."""
 
+import threading
 import time
 
-from resources.lib.gui import actions, cards, fill, ids, items, lists
-from resources.lib.kodi import log, ui
+from resources.lib.gui import actions, card_moves, cards, fill, ids, items, lists, motion
+from resources.lib.kodi import log, paths, ui
+from resources.lib.storage.watching import WatchHistory
 
 ROWS = (("continue", ids.HOME_ROWS[0]), ("trending", ids.HOME_ROWS[1]),
         ("popular_tv", ids.HOME_ROWS[2]), ("popular_movies", ids.HOME_ROWS[3]))
 REMOTE_ROWS = ("trending", "popular_tv", "popular_movies")  # also the order in which the hero takes its titles
 HERO_COUNT = 5
 HERO_SECONDS = 10
+TURN_S = 1.2     # the card that was just watched has turned over, or left, by then (1.04 s, tools/gen_layouts.py wide_card)
+HOLD_S = 1.5     # so long the row waits for the full answer: the saved one does not know the next episode
+MOVES = ("flip", "just_watched", "was_line", "was_avail", "was_tag", "was_tag_label", "bar_from")   # what makes a card move
+
+
+def _is_watched(card):
+    """The history says that what this Continue Watching card offers has been watched."""
+    media_type, tmdb_id = card.action[1:3]
+    state = WatchHistory(paths.profile_dir()).states(media_type, tmdb_id).get(cards.offered(card))
+    return bool(state and state[2])
 
 
 class HomeView:
@@ -28,8 +40,15 @@ class HomeView:
         self.refreshes = 0      # of the Continue Watching row
         self.place = fill.Place()
         self.logos = {}
+        # After a video, Animations on Full (gui/cards.py continue_motion)
+        self._filling = threading.RLock()   # the loader, the ticker and a key press meet here
+        self.moves = card_moves.CardMoves(app.window, ROWS[0][1], MOVES, TURN_S)
+        self._before = None     # the row's cards when the video ended, until a move is found or there is none
+        self._waiting = None    # the newest row, while cards still move or the full answer is on its way
+        self._hold_until = 0.0
 
     def load(self):
+        self.drop_moves()
         w = self.app.window
         self.pages, self.failed = {}, set()
         self.hero_row, self.no_key = None, False
@@ -110,6 +129,10 @@ class HomeView:
 
     def tick(self, now=None):
         now = time.monotonic() if now is None else now
+        with self._filling:
+            if self.moves.due or (self._waiting is not None and not self.moves.running
+                                  and card_moves._clock() >= self._hold_until):
+                self.settle()
         if len(self.featured) < 2 or fill.focus_id(self.app.window) in ids.HERO_FOCUS:
             return
         if now - self.hero_since >= HERO_SECONDS:
@@ -152,9 +175,35 @@ class HomeView:
             if card:
                 self.app.run(card.action)
 
-    def refresh_continue(self):
-        """Saved data at once after playback or marks, then the full row (next episodes) in the background."""
+    def refresh_continue(self, played=False):
+        """Saved data at once after playback or marks, then the full row (next episodes) in the background. played: a video
+        has just ended here."""
+        with self._filling:
+            self.settle()
+            page = self.pages.get(ROWS[0][1])
+            self._before = page.cards if played and page and self.app.window.getProperty(motion.PROPERTY) else None
         self._load_continue()
+
+    def end_move(self):
+        """A key or a click: the card is simply there. A row that waits comes at the next tick, never between the press and
+        what it is meant for: Kodi fills a list by messages, and until then its position belongs to the old cards."""
+        with self._filling:
+            self._before, self._hold_until = None, 0.0
+            self.moves.end()
+
+    def settle(self):
+        """The move is over; a row that waited comes now. It comes first: a card that has left must not show again."""
+        with self._filling:
+            page, self._waiting, self._before = self._waiting, None, None
+            if page is not None:
+                self._put_continue(page, {})
+            self.moves.end()
+
+    def drop_moves(self):
+        """Another screen: nothing moves or waits here any more."""
+        with self._filling:
+            self._before = self._waiting = None
+            self.moves.end()
 
     def _load_continue(self):
         self.continue_final = False
@@ -178,12 +227,34 @@ class HomeView:
             self.app.report(error)
 
     def _fill_continue(self, page):
+        """An answer: the row changes at once, or the card just watched moves first (Animations on Full)."""
+        with self._filling:
+            if self.moves.running:
+                self._waiting = page   # other cards would end the move
+                return
+            before, moves, leaves = self._before, {}, {}
+            if before is not None:
+                moves = cards.continue_motion(before, page.cards)
+                if not moves and not self.continue_final:   # the full answer knows more, and comes in a moment
+                    if self._waiting is None:
+                        self._hold_until = card_moves._clock() + HOLD_S
+                    self._waiting = page
+                    return
+                leaves = {} if moves else cards.continue_leaves(before, page.cards, _is_watched)
+            self._before = self._waiting = None
+            if leaves:
+                self.moves.on_shown(leaves)
+                self._waiting = page
+            else:
+                self._put_continue(page, moves)
+
+    def _put_continue(self, page, moves):
         """The row again: the same cards change in place, others fill it in one go. The owner stays on the same title's card,
         else at the same position."""
         control_id = ROWS[0][1]
         w, old = self.app.window, self.pages.get(control_id)
         self.app.checks.fill_in(page.cards)
-        if old and items.update(w, control_id, old.cards, page.cards):
+        if old and items.update(w, control_id, old.cards, page.cards, first=lambda: self.moves.on_shown(moves)):
             self.pages[control_id] = page
             self.app.checks.watch(control_id, page.cards)
             return
@@ -193,6 +264,7 @@ class HomeView:
             card = old.cards[position] if position < len(old.cards) else None
             position = fill.same_card(page.cards, card, position)
         self.pages[control_id] = page
+        self.moves.on_new(entries, moves)
         focused = self.place.refill(w, control_id, entries, position)
         if focused and not page.cards:
             self.focus()  # the row is gone

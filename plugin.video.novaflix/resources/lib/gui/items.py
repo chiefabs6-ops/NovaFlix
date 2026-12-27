@@ -52,8 +52,8 @@ def to_listitem(card):
 def update(window, control_id, shown, page_cards, first=None):
     """Make the list that shows `shown` show `page_cards`, when they are the same cards with a few other words (an episode
     was watched, its availability came): written on the cards that are there. New list items would load their pictures
-    again, and the row would blink. False when the list must be filled again, also when many cards change. first: called when it can be
-    done, before anything is written."""
+    again, and the row would blink. False when the list must be filled again, also when many cards change. first: called when it
+    can be done, before anything is written."""
     if not page_cards or not len(page_cards) == len(shown) == window.getControl(control_id).size():
         return False
     changes = {}
