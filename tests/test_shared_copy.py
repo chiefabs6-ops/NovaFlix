@@ -79,6 +79,39 @@ def test_a_copy_changed_here_stops_it(source, target):
     assert len(sync_shared.sync(source.folder, "HEAD", str(target))[1]) == 1
 
 
+def test_a_file_of_novaflix_is_not_overwritten_when_the_list_names_it_first(source, target):
+    source({ONE: "one = 1\n"}, [ONE])
+    sync_shared.sync(source.folder, "HEAD", str(target))
+    (target / "tools").mkdir()
+    (target / "tools" / "two.py").write_text("mine = 1\n", encoding="utf-8")
+    source({ONE: "one = 2\n", TWO: "two = 2\n"}, [ONE, TWO])
+    with pytest.raises(sync_shared.SyncError, match="two.py"):
+        sync_shared.sync(source.folder, "HEAD", str(target))
+    assert (target / "tools" / "two.py").read_text(encoding="utf-8") == "mine = 1\n"
+    assert here(target, ONE).read_bytes() == b"one = 1\n"   # nothing else was copied either
+    sync_shared.sync(source.folder, "HEAD", str(target), take=True)
+    assert (target / "tools" / "two.py").read_bytes() == b"two = 2\n" and here(target, ONE).read_bytes() == b"one = 2\n"
+
+
+def test_the_same_file_already_there_is_no_question(source, target):
+    source({ONE: "one = 1\n"}, [ONE])
+    here(target, ONE).parent.mkdir(parents=True)
+    here(target, ONE).write_text("one = 1\n", encoding="utf-8")
+    assert sync_shared.sync(source.folder, "HEAD", str(target))[1] == []
+
+
+def test_an_error_in_the_middle_changes_nothing(source, target):
+    source({ONE: "one = 1\n"}, [ONE])
+    sync_shared.sync(source.folder, "HEAD", str(target))
+    source({ONE: "one = 2\n"}, [ONE, "tools/not_there.py"])
+    with pytest.raises(sync_shared.SyncError):
+        sync_shared.sync(source.folder, "HEAD", str(target))
+    assert here(target, ONE).read_bytes() == b"one = 1\n" and sync_shared.changed_here(str(target)) == []
+    source({}, [ONE])   # the list is put right: the next run works
+    sync_shared.sync(source.folder, "HEAD", str(target))
+    assert here(target, ONE).read_bytes() == b"one = 2\n"
+
+
 def test_an_unknown_commit_or_folder_changes_nothing(source, target):
     source({ONE: "one = 1\n"}, [ONE])
     for folder, ref in ((source.folder, "no-such-branch"), (str(target), "HEAD")):
