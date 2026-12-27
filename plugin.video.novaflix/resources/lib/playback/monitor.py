@@ -30,6 +30,7 @@ from urllib.parse import parse_qsl, urlsplit
 import xbmc
 
 from resources.lib import router
+from resources.lib.gui import upnext
 from resources.lib.kodi import handover, log, paths, player, ui
 from resources.lib.kodi.handover import HANDOFF_PROPERTY
 from resources.lib.playback import streams
@@ -172,7 +173,8 @@ def _saved_episode(tmdb_id, season, episode):
     if found is None:
         return {}
     from resources.lib.gui import cards
-    return {"art": found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
+    # the big one: Play now grows it to the whole screen (gui/upnext.py), and by then Kodi has it
+    return {"art": found.still_hd or found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
 
 
 def _title_url(session, season, episode, resume_s=None):
@@ -197,6 +199,7 @@ class PlaybackMonitor(xbmc.Player):
         self._prompts = []          # [(Prompt, close_at, skip interval or None)]
         self._threads = []
         self._transition = None     # [kind, title page, url, deadline]: waiting for the player to close
+        self._grow = None           # Up next's picture, grown over that time (gui/upnext.py)
         self._opening = None        # while Kodi opens a file: what we announced for it, or False (not ours)
         self._opened_at = 0.0       # when Kodi was last done opening a file
         self._unopened = None       # [Session, payload, deadline, failed, waiting]: stopped before it played
@@ -471,26 +474,28 @@ class PlaybackMonitor(xbmc.Player):
         self._background(presearch)  # DEC-030: the sources are ready when Play now is pressed
         url = _title_url(session, season, episode) + "&auto=1"  # the best ready source, no list (board 4)
 
+        details, number = _saved_episode(session.tmdb_id, season, episode), ui.string(30404) % (season, episode)
+
         def play():
-            self._begin_transition("choose", session, url, done=True)
+            self._begin_transition("choose", session, url, done=True, grow=(details.get("art"), number, details.get("title")))
 
         def cancel():
             session.upnext_cancelled = True
         # Brought forward to a long last chapter, Up next only offers: the episode is not over yet.
         near_end = session.duration - session.position <= AUTOPLAY_WINDOW_S
-        self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30563), play,
+        self._show(ui.string(30407) % number, ui.string(30563), play,
                    now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=cancel,
-                   details=_saved_episode(session.tmdb_id, season, episode), on_expire=play if near_end else None)
+                   details=details, on_expire=play if near_end else None)
         if near_end:
             session.upnext_cancelled = True  # this was the last call: closed with any key, it stays closed
             self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
 
     # -- transitions (Up next buttons) -------------------------------------------
 
-    def _begin_transition(self, kind, session, url=None, done=False):
+    def _begin_transition(self, kind, session, url=None, done=False, grow=None):
         """Stop the episode first; tick() runs the next step once the player has closed. done: Up next (button or
         countdown), so the episode counts as watched even when its credits start before 90 % (owner, 2026-12-24);
-        never in the first half, where a chapter can be named like an ending."""
+        never in the first half, where a chapter can be named like an ending. grow: (picture, "S1 E2", title) of Up next."""
         if self._transition is not None or session is not self.session:
             log.info(f"{kind}: ignored, a playback transition is already running")
             return
@@ -503,6 +508,7 @@ class PlaybackMonitor(xbmc.Player):
         self._transition = [kind, page, url, None]  # deadline set by the next tick
         self._close_prompts()
         log.info(f"{kind}: stopping {page} S{session.season}E{session.episode}")
+        self._grow = upnext.grow(*grow) if grow else None
         self.stop()
 
     def _continue_transition(self, now):
@@ -514,6 +520,8 @@ class PlaybackMonitor(xbmc.Player):
                 return
             log.warning(f"{kind}: playback did not stop within {STOP_WAIT_S} s; nothing started")
             self._transition = None
+            if self._grow is not None:
+                self._grow.close()
             if self.session is not None:
                 self.session.done = False  # it plays on: the usual rule again
             ui.clear_window_property(OPEN_SHOW_PROPERTY)
@@ -524,6 +532,8 @@ class PlaybackMonitor(xbmc.Player):
             self._finish()  # stopped without a stop event: save and clean up now
         if kind == "choose":
             ui.run_plugin(url)
+            if self._grow is not None:
+                self._grow.started()
         else:
             self._return_to_show(page)
 

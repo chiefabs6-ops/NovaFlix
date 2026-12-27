@@ -1508,24 +1508,30 @@ def prompt():
         lbl(left, 762, width, 60, "font30_title", INK, "[B]$INFO[Window.Property(title)][/B]"),
         f'<control type="textbox"><left>{left}</left><top>822</top><width>{width}</width><height>68</height>'
         f'<font>font12</font><textcolor>{INK2}</textcolor><label>$INFO[Window.Property(plot)]</label></control>')
+    # Animations on Full: Up next rises (kodi/prompt.py). It does not leave by itself: after Play now its picture grows from
+    # the very place where it stands (novaflix-upnext.xml).
+    def opens(*effects):
+        return one_move("WindowOpen", _fade(0, 100, 0, 200), *effects, condition=f"{MOTION_FULL} + {two}", reversible=False)
     return lines(
-        img(0, 400, 1920, 680, "av-shade-bottom.png", visible=has_text),
-        lbl(1064, 672, 760, 40, "font12", CYAN_HI, f"[B]{_addon(30533)}[/B]", visible=has_title),
+        img(0, 400, 1920, 680, "av-shade-bottom.png", visible=has_text, extra=opens()),
         group(0, 0, 1920, 1080, lines(
-            img(*UP_NEXT_PICTURE, 169, "$INFO[Window.Property(art)]", extra="<aspectratio>scale</aspectratio>").replace(
-                "<texture>", '<texture diffuse="av-mask-wide10.png" background="true">'),
-            '<control type="progress" id="9002"><left>1064</left><top>885</top><width>300</width><height>6</height>'
-            '<texturebg border="2" colordiffuse="33FFFFFF">av-bar.png</texturebg>'
-            f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
-            '<visible>!String.IsEmpty(Window.Property(seconds))</visible></control>',
-            details(1388, 436)), visible=f"{has_title} + {has_art}"),
-        group(0, 0, 1920, 1080, details(1064, 760), visible=f"{has_title} + {neg(has_art)}"),
-        # only the number: the line on its own, right-aligned above the buttons
-        lbl(1196, 850, 628, 60, "font30_title", INK, "$INFO[Window.Property(text)]", align="right",
-            visible=f"{has_text} + {neg(has_title)}"),
-        second,
-        main,
-        countdown,
+            lbl(1064, 672, 760, 40, "font12", CYAN_HI, f"[B]{_addon(30533)}[/B]", visible=has_title),
+            group(0, 0, 1920, 1080, lines(
+                img(*UP_NEXT_PICTURE, 169, "$INFO[Window.Property(art)]", extra="<aspectratio>scale</aspectratio>").replace(
+                    "<texture>", '<texture diffuse="av-mask-wide10.png" background="true">'),
+                '<control type="progress" id="9002"><left>1064</left><top>885</top><width>300</width><height>6</height>'
+                '<texturebg border="2" colordiffuse="33FFFFFF">av-bar.png</texturebg>'
+                f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
+                '<visible>!String.IsEmpty(Window.Property(seconds))</visible></control>',
+                details(1388, 436)), visible=f"{has_title} + {has_art}"),
+            group(0, 0, 1920, 1080, details(1064, 760), visible=f"{has_title} + {neg(has_art)}"),
+            # only the number: the line on its own, right-aligned above the buttons
+            lbl(1196, 850, 628, 60, "font30_title", INK, "$INFO[Window.Property(text)]", align="right",
+                visible=f"{has_text} + {neg(has_title)}"),
+            second,
+            main,
+            countdown,
+        ), extra=opens('type="slide" start="0,90" end="0,0" time="320" tween="cubic" easing="out"')),
     )
 
 
