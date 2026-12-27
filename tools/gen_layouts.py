@@ -15,11 +15,11 @@ import re
 
 try:
     from tools import layout_parts as parts, motion_screens
-    from tools.layout_parts import _visible, group, img, lbl, lines, neg, one_move
+    from tools.layout_parts import STAMP, _visible, group, img, lbl, lines, neg, one_move, pop
 except ImportError:
     import layout_parts as parts
     import motion_screens
-    from layout_parts import _visible, group, img, lbl, lines, neg, one_move
+    from layout_parts import STAMP, _visible, group, img, lbl, lines, neg, one_move, pop
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LAYOUTS = os.path.join(ROOT, "plugin.video.novaflix", "resources", "skins", "Default", "1080i")
@@ -29,12 +29,16 @@ GROUND, S1, S2, S3 = "FF05070A", "FF0C1015", "FF141A21", "FF1E2630"
 INK, INK2, INK3 = "FFFFFFFF", "FFD3D8DF", "FF8F98A4"
 CYAN, CYAN_HI, CYAN_INK = "FF00A6D6", "FF35CDF5", "FF001820"
 OK, WARN, BAD = "FF3FD28F", "FFF5B04F", "FFFF6B7A"
+TRACK, CLEAR = "40FFFFFF", "00FFFFFF"   # the ground of a progress bar; nothing at all
 # NovaFlix's look for the big moves it shares with AniVerse (tools/motion_screens.py)
 LOOK = motion_screens.Look(ground=GROUND, surface=S2, accent=CYAN, ink=INK, ink2=INK2, ink3=INK3, ok=OK, track="33FFFFFF")
 # ... and for its small ones (tools/layout_parts.py)
 MOTION_FULL = "String.IsEqual(Window.Property(motion),full)"   # gui/motion.py: the big animations are on
 MOVES_NOW = parts.moves_now("novaflix")
 wave_card = functools.partial(parts.wave_card, moving=MOVES_NOW)
+bar_runs = functools.partial(parts.bar_runs, moving=MOVES_NOW)
+sparks = functools.partial(parts.sparks, accent=CYAN_HI, ink=INK)
+stamp = functools.partial(parts.stamp, disc=OK, tick=GROUND)
 
 # ControlGroup(9100).HasFocus without an id never turned true on Kodi 21: test the two controls
 MENU_OPEN = "[Control.HasFocus(100) | Control.HasFocus(101)]"
@@ -257,8 +261,71 @@ def card_progress(left, top, width):
             '<visible>Integer.IsGreater(ListItem.Property(progress),0)</visible></control>')
 
 
+# -- what moves on a card after a video (gui/cards.py watched_motion; Animations on Full) --
+
+ME = "ListItem.Property"
+JUST_WATCHED = f"[String.IsEqual({ME}(just_watched),true) + {MOVES_NOW}]"
+MOVING_BAR = f"[!String.IsEmpty({ME}(bar_from)) + {MOVES_NOW}]"
+TAG_LEFT = f"[!String.IsEmpty({ME}(was_tag)) + {MOVES_NOW}]"
+TAG_COMES = f"[String.IsEqual({ME}(tag_moves),true) + {MOVES_NOW}]"
+WATCHED = "String.IsEqual(ListItem.Property(watched),true)"
+STARTED = "Integer.IsGreater(ListItem.Property(played),0)"
+
+
+def _once(when, *effects):
+    """One move of a card. Not reversible: the end of the move (MOVES_NOW) leaves the plain card."""
+    return one_move("Conditional", *effects, condition=when, reversible=False)
+
+
+def _fade(start, end, delay, time):
+    return f'type="fade" start="{start}" end="{end}" delay="{delay}" time="{time}"'
+
+
+def played_bar(width, height, visible, ground=True):
+    """The bar of a started film or episode. Without its ground: CLEAR, or Kodi fills in the skin's light one."""
+    return (f'<control type="progress"><left>20</left><top>{height - 16}</top><width>{width - 40}</width><height>4</height>'
+            '<info>ListItem.Property(played)</info>'
+            f'<texturebg border="2" colordiffuse="{TRACK if ground else CLEAR}">av-bar.png</texturebg>'
+            f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture><visible>{visible}</visible></control>')
+
+
+def _moving_bar(width, height):
+    """The bar from where it was: the fill (the full width once watched, and then it goes) zoomed from bar_from %."""
+    fill = group(0, 0, width, height, lines(
+        played_bar(width, height, f"!{JUST_WATCHED} + {STARTED}", ground=False),
+        img(20, height - 16, width - 40, 4, "av-bar.png", CYAN, border=2, visible=JUST_WATCHED)),
+                 extra=bar_runs(20, height - 16, 250, 300))
+    return group(0, 0, width, height, lines(img(20, height - 16, width - 40, 4, "av-bar.png", TRACK, border=2), fill),
+                 visible=MOVING_BAR, extra=_once(JUST_WATCHED, _fade(100, 0, 640, 200)))
+
+
+def _watched_tick(width, height):
+    """The tick in the corner; and once, when the episode has just been watched, the stamp it comes from."""
+    corner = group(0, 0, width, height, lines(
+        img(width - 46, 14, 32, 32, "av-dot.png", "B305070A", visible=WATCHED),
+        img(width - 42, 18, 24, 24, "av-icon-check_circle.png", OK, visible=WATCHED)), extra=_once(JUST_WATCHED, _fade(0, 100, 680, 60)))
+    x, y = width // 2, height // 2
+    # The slide is listed first, so the zoom about the middle leaves the middle where the slide takes it: the corner.
+    leaves = _once(JUST_WATCHED, f'type="slide" start="0,0" end="{width - 30 - x},{30 - y}" delay="480" time="220" tween="cubic" easing="inout"',
+                   f'type="zoom" start="100" end="{32 * 100 // STAMP}" center="{x},{y}" delay="480" time="220" tween="cubic" easing="inout"')
+    big = group(0, 0, width, height, group(0, 0, width, height, stamp(width, height, JUST_WATCHED), extra=leaves),
+                visible=JUST_WATCHED, extra=_once(JUST_WATCHED, _fade(100, 0, 690, 60)))
+    return lines(corner, big)
+
+
+def _moving_tags(width, height):
+    """The card's tag, faded in when UP NEXT arrives here; and the one it had, fading out, when it left."""
+    was = [img(14, 14, tag_w, 32, "av-pill32.png", "B305070A", border=16, visible=f"String.IsEqual({ME}(was_tag),{tag})")
+           + lbl(14, 14, tag_w, 32, "font_flag", ink, f"[B][UPPERCASE]$INFO[{ME}(was_tag_label)][/UPPERCASE][/B]",
+                 align="center", visible=f"String.IsEqual({ME}(was_tag),{tag})")
+           for tag, ink, tag_w in EPISODE_TAGS if tag == "next"]
+    return [group(0, 0, width, height, lines(*tag_pill(14, 14)), extra=_once(TAG_COMES, _fade(0, 100, 680, 200))),
+            group(0, 0, width, height, lines(*was), visible=TAG_LEFT, extra=_once(TAG_LEFT, _fade(100, 0, 600, 150)))]
+
+
 def wide_card(width, height, focused, episode=False, cid=None):
-    """Continue Watching / episodes: the picture with its title, details and progress over it."""
+    """Continue Watching / episodes: the picture with its title, details and progress over it. episode: a card of the title
+    page, which gets its tick and its bar with a move."""
     body = [
         _wide_art(width, height),
         lbl(20, height - 92, width - 40, 40, "font13", INK, "[B]$INFO[ListItem.Label][/B]",
@@ -272,23 +339,20 @@ def wide_card(width, height, focused, episode=False, cid=None):
             visible="String.IsEmpty(ListItem.Property(avail))"),
         lbl(38, height - 56, width - 58, 36, "font12", INK2, "$INFO[ListItem.Label2]",
             visible="!String.IsEmpty(ListItem.Property(avail))"),
-        f'<control type="progress"><left>20</left><top>{height - 16}</top><width>{width - 40}</width><height>4</height>'
-        '<info>ListItem.Property(played)</info>'
-        '<texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg>'
-        f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
-        '<visible>Integer.IsGreater(ListItem.Property(played),0)</visible></control>',
+        played_bar(width, height, f"{STARTED} + !{MOVING_BAR}" if episode else STARTED),
     ]
+    if episode:
+        body.append(_moving_bar(width, height))
     if episode:  # an announced episode, not aired yet: dimmed
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",
                            visible="String.IsEqual(ListItem.Property(tag),upcoming)"
                            ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
-    body += tag_pill(14, 14)  # Up next (cyan), New (green), Upcoming (grey)
+    body += _moving_tags(width, height) if episode else tag_pill(14, 14)  # Up next (cyan), New (green), Upcoming (grey)
     if episode:  # watched episodes: dimmed, with a check
-        body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A", visible="String.IsEqual(ListItem.Property(watched),true)"
-                           ).replace("<texture", '<texture diffuse="av-mask-wide10.png"', 1))
-        body += [img(width - 46, 14, 32, 32, "av-dot.png", "B305070A", visible="String.IsEqual(ListItem.Property(watched),true)"),
-                 img(width - 42, 18, 24, 24, "av-icon-check_circle.png", OK,
-                     visible="String.IsEqual(ListItem.Property(watched),true)")]
+        dim = img(0, 0, width, height, "av-white.png", "8C05070A", visible=WATCHED).replace(
+            "<texture", '<texture diffuse="av-mask-wide10.png"', 1)
+        body.insert(1, group(0, 0, width, height, dim, extra=_once(JUST_WATCHED, _fade(0, 100, 480, 220))))
+        body.append(_watched_tick(width, height))
     if focused:
         body.insert(0, img(-6, -6, width + 12, height + 12, "av-r10-ring.png", INK, border=10,
                            visible=f"Control.HasFocus({cid})"))
@@ -893,6 +957,32 @@ def row_button(control_id, width, label, primary, visible=None, auto=False):
             f"{_visible(visible)}</control>")
 
 
+ON_LIST = "!String.IsEmpty(Window.Property(favourited))"
+LIST_POPS = "!String.IsEmpty(Window.Property(list_pop))"   # gui/title.py: just added, Animations on Full
+ROOM = 60           # the sparks around the icon stick out of the row that far, and a grouplist cuts off what sticks out
+LIST_W, LIST_ICON = 338, 28   # the pill with its 6 px for the focus ring; the words are 198 and 142 px wide (font30_title)
+
+
+def list_button():
+    """My List (owner, 2026-12-27): a plus and "Add to My List", or a cyan check and "In My List". The pill keeps its size, so the
+    row stands still. A title just added: the check pops with sparks."""
+    parts_ = []
+    for on, words, icon, tint, width in ((False, 30432, "av-i-plus.png", INK, 198), (True, 30583, "av-i-check.png", CYAN_HI, 142)):
+        left = (LIST_W - LIST_ICON - 12 - width) // 2
+        shown = ON_LIST if on else neg(ON_LIST)
+        x, y = left + LIST_ICON // 2, 39
+        parts_ += [img(left, y - LIST_ICON // 2, LIST_ICON, LIST_ICON, icon, tint, visible=shown, extra=pop(x, y, LIST_POPS) if on else ""),
+                   lbl(left + LIST_ICON + 12, 0, width + 20, 78, "font30_title", INK, _addon(words), visible=shown)]
+        if on:
+            parts_.append(sparks(x, y, 34, LIST_POPS))
+    return (f'<control type="group"><top>{ROOM}</top><width>{LIST_W}</width><height>78</height>' + zoom_when("Control.HasFocus(501)", 105, "auto")
+            + f'<control type="button" id="501"><left>0</left><top>0</top><width>{LIST_W}</width><height>78</height><label></label>'
+            '<texturefocus border="39">av-btn-secondary-focus.png</texturefocus>'
+            '<texturenofocus border="39">av-btn-secondary.png</texturenofocus>'
+            f"<onleft>500</onleft><onright condition=\"!String.IsEmpty(Window.Property(has_related))\">502</onright></control>"
+            + lines(*parts_) + "</control>")
+
+
 HAS_SEASONS = "Integer.IsGreater(Container(503).NumItems,0)"
 
 
@@ -963,6 +1053,16 @@ def episode_focus():
     ), visible=EP_FOCUS, extra=FADE_SWAP)
 
 
+def episode_card(focused):
+    """One card with its turn when another season arrives: four and an edge stand on the screen, the list opens on one of the
+    first four (gui/wave.py columns)."""
+    return wave_card(wide_card(380, 214, focused, episode=True, cid=510), 400, 250, focused, turns=5, selected_turns=4)
+
+
+def lowered(button):
+    return button.replace("<height>78</height>", f"<top>{ROOM}</top><height>78</height>", 1)
+
+
 def show():
     logo = "!String.IsEmpty(Window.Property(logo))"
     skeleton = lines(*[img(l, t, w, h, "av-r10.png", S2, border=10, extra=PULSE) for l, t, w, h in (
@@ -1006,29 +1106,31 @@ def show():
             '<autoscroll delay="1500" time="2500" repeat="4000">Control.HasFocus(520)</autoscroll>'
             f'<visible>![{EP_FOCUS}]</visible>{FADE_SWAP}</control>',
             episode_focus(),
-            f'<control type="grouplist"><left>{X - 6}</left><top>554</top><width>1650</width><height>78</height>'
-            '<orientation>horizontal</orientation><itemgap>8</itemgap>'
+            # room above and below for My List's sparks; usecontrolcoords, or Kodi puts every button at 0,0
+            f'<control type="grouplist"><left>{X - 6}</left><top>{554 - ROOM}</top><width>1650</width><height>{78 + 2 * ROOM}</height>'
+            '<orientation>horizontal</orientation><itemgap>8</itemgap><usecontrolcoords>true</usecontrolcoords>'
             + _nav(down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)]) + '<onup>520</onup>'
             # board 1: the buttons step back while the seasons or episodes have focus
             '<animation effect="fade" start="100" end="55" time="200" reversible="true" '
             'condition="Control.HasFocus(510) | Control.HasFocus(503)">Conditional</animation>',
-            row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True),
-            row_button(501, 460, "$INFO[Window.Property(favourite_label)]", False, auto=True),
-            row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
-                       visible="!String.IsEmpty(Window.Property(has_related))"),
+            lowered(row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True)),
+            list_button(),
+            lowered(row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
+                               visible="!String.IsEmpty(Window.Property(has_related))")),
             "</control>",
             season_tabs(),
             lbl(X, 666, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",
                 visible="!" + HAS_SEASONS),
             lbl(X, 738, 1500, 44, "font13", INK3, "$INFO[Window.Property(no_episodes)]"),
-            lines(
+            group(0, 0, 1920, 1080, lines(
                 f'<control type="list" id="510"><left>{X - PAD}</left><top>726</top><width>{1920 - X + PAD}</width>'
                 '<height>250</height><orientation>horizontal</orientation>'
                 + _nav(up=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 500)]) +
                 '<scrolltime tween="quadratic" easing="out">200</scrolltime>',
-                '<itemlayout width="400" height="250">', wide_card(380, 214, False, episode=True, cid=510), "</itemlayout>",
-                '<focusedlayout width="400" height="250">', wide_card(380, 214, True, episode=True, cid=510), "</focusedlayout>",
-                "</control>"),
+                '<itemlayout width="400" height="250">', episode_card(False), "</itemlayout>",
+                '<focusedlayout width="400" height="250">', episode_card(True), "</focusedlayout>",
+                "</control>"), extra=one_move("Conditional", _fade(100, 0, 0, 160), reversible=False,   # gui/title.py _change_season
+                                              condition=f"{MOTION_FULL} + !String.IsEmpty(Window.Property(leaving))")),
         ), visible="!String.IsEmpty(Window.Property(title))"),
         # first load: the page's shapes; a season switch only shows the spinner
         group(0, 0, 1920, 1080, skeleton, visible="String.IsEmpty(Window.Property(title))"),

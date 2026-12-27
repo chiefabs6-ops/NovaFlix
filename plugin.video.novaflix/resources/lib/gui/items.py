@@ -49,10 +49,11 @@ def to_listitem(card):
     return item
 
 
-def update(window, control_id, shown, page_cards):
+def update(window, control_id, shown, page_cards, first=None):
     """Make the list that shows `shown` show `page_cards`, when they are the same cards with a few other words (an episode
     was watched, its availability came): written on the cards that are there. New list items would load their pictures
-    again, and the row would blink. False when the list must be filled again, also when many cards change."""
+    again, and the row would blink. False when the list must be filled again, also when many cards change. first: called when it can be
+    done, before anything is written."""
     if not page_cards or not len(page_cards) == len(shown) == window.getControl(control_id).size():
         return False
     changes = {}
@@ -65,6 +66,8 @@ def update(window, control_id, shown, page_cards):
             changes[n] = found
     if len(changes) > IN_PLACE_MAX:
         return False
+    if first:
+        first()
     for n, found in changes.items():
         item = wave.shown_card(window, control_id, n)
         if shown[n].label2 != page_cards[n].label2:

@@ -312,6 +312,44 @@ def episode_tag(episode, watched, next_number, today):
     return ""
 
 
+BAR_STEP = 5   # tools/layout_parts.py bar_runs has one zoom for each start of the moving bar
+
+
+def bar_from(start):
+    """Where the moving bar starts, 0.0 to 1.0, as the layouts know it: "0", "5" ... "95"."""
+    return str(max(0, min(BAR_STEP * int(round(start * 100 / BAR_STEP)), 100 - BAR_STEP)))
+
+
+def shown_state(card):
+    """What watched_motion() must know of a card later."""
+    return card.watched, card.position, card.duration, card.tag, card.tag_label
+
+
+def watched_motion(cards, before, played):
+    """What the title page's cards do after a video: {card index: {property: value}} (tools/gen_layouts.py wide_card). cards:
+    the row as it is now; before: {action: shown_state()} when the video began; played: the actions whose saved history
+    changed since then. Only the last of those moves (the episode just played)."""
+    found = [n for n, card in enumerate(cards) if card.action in played and card.action in before]
+    if not found:
+        return {}
+    at = found[-1]
+    card = cards[at]
+    watched, position, duration, _, _ = before[card.action]
+    if card.watched and not watched:
+        out = {at: {"bar_from": bar_from(position / duration if duration else 0.0), "just_watched": "true"}}
+    elif not card.watched and card.duration and card.position > position:
+        return {at: {"bar_from": bar_from(position / card.position)}}
+    else:
+        return {}
+    held = [n for n, c in enumerate(cards) if c.action in before and before[c.action][3] == "next"]
+    holds = [n for n, c in enumerate(cards) if c.tag == "next"]
+    if held and held[0] not in holds:
+        out.setdefault(held[0], {}).update(was_tag="next", was_tag_label=before[cards[held[0]].action][4])
+        if holds:
+            out.setdefault(holds[0], {})["tag_moves"] = "true"
+    return out
+
+
 def title_movie_card(title, state, text):
     """The film itself as the one card of a movie's page (season 0, episode 0)."""
     position, duration, watched = state or (0.0, 0.0, False)

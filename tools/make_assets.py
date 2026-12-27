@@ -207,6 +207,11 @@ def animations():
         for x, y in (points[0], points[-1]):
             d.ellipse((x - 3 * k, y - 3 * k, x + 3 * k, y + 3 * k), fill=WHITE + (255,))
     save(smooth((64, 64), tick), "av-i-check.png")
+
+    def plus(d, k):
+        for box in ((29, 13, 35, 51), (13, 29, 51, 35)):
+            d.rounded_rectangle([v * k for v in box], 3 * k, fill=WHITE + (255,))
+    save(smooth((64, 64), plus), "av-i-plus.png")
     save(smooth((116, 116), lambda d, k: d.ellipse((0, 0, 116 * k - 1, 116 * k - 1), fill=WHITE + (255,))), "av-circle116.png")
     save(rounded((64, 64), 14), "av-r14.png")
     save(spotlight((480, 270), BG, (.75, .62), [(0, .85), (.45, .6), (1, .2)]), "av-shade-start.png")

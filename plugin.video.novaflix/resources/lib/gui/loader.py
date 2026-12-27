@@ -126,6 +126,7 @@ class PlaybackWatch:
 
     def __init__(self):
         self.playing = False
+        self.saved = False   # the last ended() came with the service's word that it has saved
         self._saved = ui.last_saved()
 
     def ended(self):
@@ -133,7 +134,8 @@ class PlaybackWatch:
         if self.playing:
             return False
         before, self._saved = self._saved, ui.last_saved()
-        return was or before != self._saved
+        self.saved = before != self._saved
+        return was or self.saved
 
 
 def report(error, where):

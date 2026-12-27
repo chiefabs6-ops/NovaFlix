@@ -1205,3 +1205,7 @@ msgstr ""
 msgctxt "#30582"
 msgid "Calm"
 msgstr ""
+
+msgctxt "#30583"
+msgid "In My List"
+msgstr ""
