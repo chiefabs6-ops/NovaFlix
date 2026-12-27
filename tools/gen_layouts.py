@@ -979,15 +979,19 @@ def row_button(control_id, width, label, primary, visible=None, auto=False):
             f"{_visible(visible)}</control>")
 
 
+HAS_SEASONS = "Integer.IsGreater(Container(503).NumItems,0)"
+HAS_RELATED = "!String.IsEmpty(Window.Property(has_related))"
 ON_LIST = "!String.IsEmpty(Window.Property(favourited))"
 LIST_POPS = "!String.IsEmpty(Window.Property(list_pop))"   # gui/title.py: just added, Animations on Full
 ROOM = 60           # the sparks around the icon stick out of the row that far, and a grouplist cuts off what sticks out
+LIST_GROUP = 5010
 LIST_W, LIST_ICON = 338, 28   # the pill with its 6 px for the focus ring; the words are 198 and 142 px wide (font30_title)
 
 
 def list_button():
     """My List (owner, 2026-12-27): a plus and "Add to My List", or a cyan check and "In My List". The pill keeps its size, so the
-    row stands still. A title just added: the check pops with sparks."""
+    row stands still. A title just added: the check pops with sparks. The group has an id and its button names all four ways:
+    Kodi links the children of a grouplist by their ids, and Right on Play would lead to no control."""
     parts_ = []
     for on, words, icon, tint, width in ((False, 30432, "av-i-plus.png", INK, 198), (True, 30583, "av-i-check.png", CYAN_HI, 142)):
         left = (LIST_W - LIST_ICON - 12 - width) // 2
@@ -997,15 +1001,13 @@ def list_button():
                    lbl(left + LIST_ICON + 12, 0, width + 20, 78, "font30_title", INK, _addon(words), visible=shown)]
         if on:
             parts_.append(sparks(x, y, 34, LIST_POPS))
-    return (f'<control type="group"><top>{ROOM}</top><width>{LIST_W}</width><height>78</height>' + zoom_when("Control.HasFocus(501)", 105, "auto")
+    return (f'<control type="group" id="{LIST_GROUP}"><top>{ROOM}</top><width>{LIST_W}</width><height>78</height>' + zoom_when("Control.HasFocus(501)", 105, "auto")
             + f'<control type="button" id="501"><left>0</left><top>0</top><width>{LIST_W}</width><height>78</height><label></label>'
             '<texturefocus border="39">av-btn-secondary-focus.png</texturefocus>'
             '<texturenofocus border="39">av-btn-secondary.png</texturenofocus>'
-            f"<onleft>500</onleft><onright condition=\"!String.IsEmpty(Window.Property(has_related))\">502</onright></control>"
+            + _nav(up=520, down=[(HAS_SEASONS, 503), ("!" + HAS_SEASONS, 510)], left=500,
+                   right=[(HAS_RELATED, 502), (neg(HAS_RELATED), 500)]) + "</control>"
             + lines(*parts_) + "</control>")
-
-
-HAS_SEASONS = "Integer.IsGreater(Container(503).NumItems,0)"
 
 
 def season_tab(focused):
@@ -1157,7 +1159,7 @@ def show():
             lowered(row_button(500, 520, "$INFO[Window.Property(play_label)]", True, auto=True)),
             list_button(),
             lowered(row_button(502, 400, "$INFO[Window.Property(related_label)]", False, auto=True,
-                               visible="!String.IsEmpty(Window.Property(has_related))")),
+                               visible=HAS_RELATED)),
             "</control>"),
             _arrive("episodes", season_tabs(),
             lbl(X, 666, 1200, 44, "font30_title", INK2, "$INFO[Window.Property(episodes_title)]",

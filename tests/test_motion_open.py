@@ -109,6 +109,12 @@ def test_full_flies_from_the_card_and_ends_invisible():
     assert [window.properties[n] for n in ("motion", "page_in", "flying")] == ["full", "true", "true"]
 
 
+def test_a_poster_that_cannot_fly_costs_nothing(monkeypatch):
+    monkeypatch.setattr(poster_flight, "play", lambda *a: 1 / 0)
+    window = opened(flight=PLACE)
+    assert window.properties["page_in"] == "true" and "flying" not in window.properties and window.focus_id == ids.SHOW_PLAY
+
+
 def test_calm_has_no_poster():
     xbmcaddon.settings["animations"] = 1
     window = opened(flight=PLACE)

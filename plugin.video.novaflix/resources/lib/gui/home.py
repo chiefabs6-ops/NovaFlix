@@ -79,6 +79,9 @@ class HomeView:
             else:
                 log.warning(f"home row {key}: {type(error).__name__}: {error}")
             w.setProperty(f"row{n}_status", ui.string(30423 if missing else 30241))
+            if key == "continue":
+                with self._filling:
+                    self._before = None   # no answer that a card could move to
             if key in REMOTE_ROWS:
                 self.failed.add(key)
                 self._feature()
@@ -130,9 +133,10 @@ class HomeView:
     def tick(self, now=None):
         now = time.monotonic() if now is None else now
         with self._filling:
-            if self.moves.due or (self._waiting is not None and not self.moves.running
-                                  and card_moves._clock() >= self._hold_until):
-                self.settle()
+            due = self.moves.due or (self._waiting is not None and not self.moves.running
+                                     and card_moves._clock() >= self._hold_until)
+        if due:
+            self.settle()
         if len(self.featured) < 2 or fill.focus_id(self.app.window) in ids.HERO_FOCUS:
             return
         if now - self.hero_since >= HERO_SECONDS:
@@ -178,8 +182,8 @@ class HomeView:
     def refresh_continue(self, played=False):
         """Saved data at once after playback or marks, then the full row (next episodes) in the background. played: a video
         has just ended here."""
+        self.settle()
         with self._filling:
-            self.settle()
             page = self.pages.get(ROWS[0][1])
             self._before = page.cards if played and page and self.app.window.getProperty(motion.PROPERTY) else None
         self._load_continue()
@@ -193,12 +197,18 @@ class HomeView:
 
     @property
     def is_moving(self):
-        """A card moves, or waits for the answer it will move to."""
-        return self.moves.running or self._waiting is not None
+        """A card moves, or may move once the answer after a video is there."""
+        return self.moves.running or self._waiting is not None or self._before is not None
 
     def settle(self):
-        """The move is over; a row that waited comes now."""
+        """The move is over; a row that waited comes now. Not from inside _filling: the loader's lock comes first, as when it
+        delivers an answer, so that no availability is written on the cards that are just being replaced."""
         with self._filling:
+            if self._waiting is None:
+                self._before = None
+                self.moves.end()
+                return
+        with self.app.loader.lock, self._filling:
             page, self._waiting, self._before = self._waiting, None, None
             if page is None:
                 self.moves.end()

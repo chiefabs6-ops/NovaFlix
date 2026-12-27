@@ -1,6 +1,7 @@
 """Home, Continue Watching after a video with Animations on Full (planning/decisions.md DEC-074): the card of what was just
 watched gets its tick and turns over to the next episode; stopped halfway its bar runs on; a finished film leaves."""
 
+import threading
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -274,6 +275,68 @@ def test_a_film_that_only_fell_out_of_the_row_does_not_get_a_tick(answers, clock
     app = make()
     video(app, answers, [following(3, 1), following(2, 5)])
     assert names(app) == ["S3", "S2"] and moving(app) == {}
+
+
+def held(app, monkeypatch):
+    """From now on the loader's jobs wait in this list, as on a slow device."""
+    jobs = []
+    monkeypatch.setattr(app.loader, "_spawn", jobs.append)
+    return jobs
+
+
+def test_the_finished_panel_waits_for_an_answer_that_is_on_its_way(answers, clock, monkeypatch):
+    """The review, 2026-12-27: the panel could open over the card before its tick."""
+    from resources.lib.gui import finish
+    app = make()
+    taken = []
+    monkeypatch.setattr(finish, "take", lambda *a: taken.append(moving(app)))
+    jobs = held(app, monkeypatch)
+    video(app, answers, FINISHED)
+    assert app.home.is_moving and taken[1:] == []      # one before the video ended
+    for job in jobs:
+        job()
+    assert moving(app) == turned()
+    app.tick()
+    assert taken[1:] == []
+    clock[0] += home.TURN_S
+    app.tick()          # the full answer, which waited, fills the row
+    clock[0] += card_moves.SHOWN_S
+    app.tick()
+    assert taken[1:] == [{}]
+
+
+def test_the_finished_panel_does_not_wait_for_an_answer_that_failed(answers, clock, monkeypatch):
+    app = make()
+    jobs = held(app, monkeypatch)
+    video(app, answers, FINISHED)
+    monkeypatch.setattr(lists, "home_row", lambda key: (_ for _ in ()).throw(OSError("offline")))
+    for job in jobs:
+        job()
+    assert not app.home.is_moving
+
+
+def test_no_availability_is_written_while_the_waiting_row_comes(answers, clock, monkeypatch):
+    """Both answers and the ticker fill the row; an answer in between would land on the card that stood there before."""
+    app = make()
+    video(app, answers, [started(1, 3, 2850), following(2, 5)], full=[started(1, 3, 2850), following(3, 2), following(2, 5)])
+    free = []
+
+    def other_thread():
+        got = app.loader.lock.acquire(blocking=False)
+        free.append(got)
+        if got:
+            app.loader.lock.release()
+    real = app.home._put_continue
+
+    def put(page, moves):
+        worker = threading.Thread(target=other_thread)
+        worker.start()
+        worker.join()
+        real(page, moves)
+    monkeypatch.setattr(app.home, "_put_continue", put)
+    clock[0] += home.TURN_S
+    app.tick()
+    assert free == [False] and names(app) == ["S1", "S3", "S2"]
 
 
 # -- keys, other pages, Calm ----------------------------------------------------------------------------

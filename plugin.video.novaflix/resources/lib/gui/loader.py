@@ -71,7 +71,9 @@ class Loader:
     def __init__(self, spawn=None):
         self._spawn = spawn or _thread
         self._generation = 0
-        self._lock = threading.RLock()  # deliver() may start new loads (e.g. error -> back -> Home)
+        # Held while an answer is delivered; deliver() may start new loads (e.g. error -> back -> Home). Who fills a list from
+        # another thread takes it too, or an answer writes on the cards that are just being replaced.
+        self.lock = threading.RLock()
 
     def start(self, jobs, deliver, background=False):
         """background: work the owner did not ask for directly (availability checks); it runs on its own
@@ -88,12 +90,12 @@ class Loader:
             result, error = job(), None
         except Exception as exc:  # delivered to the screen, which reports it
             result, error = None, exc
-        with self._lock:
+        with self.lock:
             if generation == self._generation:
                 deliver(name, result, error)
 
     def cancel(self):
-        with self._lock:
+        with self.lock:
             self._generation += 1
 
 

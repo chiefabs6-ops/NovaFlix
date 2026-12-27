@@ -652,6 +652,24 @@ def test_a_grouplist_keeps_the_place_of_its_children(name):
             assert moved == [], (name, row.findtext("left"), row.findtext("top"))
 
 
+def test_the_remote_reaches_every_button_of_the_title_page():
+    """Kodi links the children of a grouplist by their ids (GUIControlGroupList.cpp AddControl): a group without one is no target,
+    and the button inside gets no moves from the row. My List could not be reached at all (the review, 2026-12-27)."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
+    [row] = [c for c in root.iter("control") if c.get("type") == "grouplist"
+             and any(b.get("id") == "500" for b in c.findall("control"))]
+    children = row.findall("control")
+    assert [c.get("id") for c in children] == ["500", "5010", "502"]
+    every = [c.get("id") for c in root.iter("control") if c.get("id")]
+    assert len(every) == len(set(every))
+    [button] = [c for c in children[1].iter("control") if c.get("id") == "501"]
+    way = lambda tag: [(o.get("condition"), o.text) for o in button.findall(tag)]  # noqa: E731
+    seasons, related = "Integer.IsGreater(Container(503).NumItems,0)", "!String.IsEmpty(Window.Property(has_related))"
+    assert way("onup") == [(None, row.findtext("onup"))]
+    assert way("ondown") == [(o.get("condition"), o.text) for o in row.findall("ondown")] == [(seasons, "503"), ("!" + seasons, "510")]
+    assert way("onleft") == [(None, "500")] and way("onright") == [(related, "502"), ("String.IsEmpty(Window.Property(has_related))", "500")]
+
+
 def test_the_title_pages_buttons_stand_where_they_stood_with_room_for_the_sparks():
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
     [row] = [c for c in root.iter("control") if c.get("type") == "grouplist"
