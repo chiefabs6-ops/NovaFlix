@@ -40,6 +40,7 @@ class Request:
     path: str
     params: dict = field(default_factory=dict)
     resume: bool = False    # Kodi's own list asked "Resume from ..." and the owner said yes
+    stopped: object = None  # an xbmc.Monitor made when the script began (default.py)
 
 
 def build_url(path, **params):
@@ -78,6 +79,7 @@ def dispatch(argv, stopped=None):
 def _dispatch(argv, stopped=None):
     setup()
     request = parse(argv)
+    request.stopped = stopped
     target = ROUTES.get(request.path)
     if target is None:
         log.warning(f"unknown route: {request.path}")

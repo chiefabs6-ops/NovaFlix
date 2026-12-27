@@ -9,6 +9,7 @@ mix (sources/language.py), the owner picks (DEC-004) and TorBox plays it through
 from resources.lib import errors, media, router
 from resources.lib.debrid import service
 from resources.lib.debrid.resolver import Resolver
+from resources.lib.gui import start, start_look
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
 from resources.lib.models import Candidate
@@ -196,15 +197,25 @@ def _episode_name(library, title, season, episode):
 
 def _play(request, rd, library, title, season, episode, wanted, candidate, heading, tab=None):
     """tab: the language tab the source was picked in."""
+    name = None if title.is_movie else _episode_name(library, title, season, episode)
+    screen = start.Screen(start_look.look_of(title, season, episode, name))
+    try:
+        return _start(screen, request, rd, title, season, episode, name, wanted, candidate, heading, tab)
+    finally:
+        screen.close()
+
+
+def _start(screen, request, rd, title, season, episode, name, wanted, candidate, heading, tab):
+    """The chosen source, from TorBox to Kodi, under the start screen (gui/start.py)."""
     resolver = Resolver(rd, AddedTorrents(paths.profile_dir()))
-    result = play.resolve_choice(resolver, candidate, wanted, heading)
+    result = play.resolve_choice(resolver, candidate, wanted, heading, screen)
     if result in (play.STOP, play.BACK):
         return result
     url, filename = result
     handoff = {"type": title.media_type, "id": title.tmdb_id, "season": season or 0, "episode": episode or 0}
     if tab == language.POLISH:
         handoff["audio"] = tab  # the file can have English sound too: the owner chose Polish (owner, 2026-12-24)
-    play.hand_off(request, resolver, handoff)
+    announced, resume = play.hand_off(request, resolver, handoff)
     history = WatchHistory(paths.profile_dir())
     history.remember_choice(title.media_type, title.tmdb_id, candidate)  # DEC-024
     history.remember_title(title)                                       # Continue Watching
@@ -212,8 +223,9 @@ def _play(request, rd, library, title, season, episode, wanted, candidate, headi
     if title.is_movie:
         info = {"Title": title.title, "Year": title.year, "MediaType": "movie"}
     else:
-        info = {"Title": _episode_name(library, title, season, episode) or filename or title.title,
+        info = {"Title": name or filename or title.title,
                 "TvShowTitle": title.title, "Season": season, "Episode": episode, "MediaType": "episode"}
-    ui.play(url, info, {"poster": title.poster, "thumb": title.poster, "fanart": title.backdrop},
-            watch_url(title.media_type, title.tmdb_id, season, episode))
-    return play.PLAYED
+    began = screen.play(lambda: ui.play(url, info, {"poster": title.poster, "thumb": title.poster, "fanart": title.backdrop},
+                                        watch_url(title.media_type, title.tmdb_id, season, episode), announced=announced),
+                        announced, resume)
+    return play.PLAYED if began else play.BACK

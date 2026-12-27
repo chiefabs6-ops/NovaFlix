@@ -1,6 +1,7 @@
 """Owner, 2026-12-24 (bugs 7, 12, 14, 15, 16, 30, 32): from the TorBox check of the source list to the stream, and what
 stays in the TorBox account."""
 
+import contextlib
 import json
 
 import pytest
@@ -12,8 +13,9 @@ import test_torbox
 from helpers import fixture, streamed
 from resources.lib import errors, media, router
 from resources.lib.debrid import resolver as resolver_mod
-from resources.lib.debrid.resolver import BadSource, Resolver
+from resources.lib.debrid.resolver import BadSource, NotReady, Resolver
 from resources.lib.debrid.torbox import TorBox
+from resources.lib.gui import start
 from resources.lib.kodi import paths, ui
 from resources.lib.models import Candidate
 from resources.lib.sources import discovery, precheck, quality, ranking
@@ -522,6 +524,33 @@ def test_the_download_question_names_the_resolution_of_the_list():
     xbmcgui.yesno_answers.append(False)
     play.resolve_choice(Resolver(pack, store()), c, show_episode(), "Show")
     assert "1080p · 2.00 GB" in xbmcgui.yesno_calls[-1][1]
+
+
+class LeftScreen:
+    """The start screen (gui/start.py) of an owner who pressed Back while TorBox worked."""
+
+    @contextlib.contextmanager
+    def loading(self):
+        yield
+        raise start.CalledOff
+
+
+def test_back_while_torbox_works_takes_away_what_was_added_for_it():
+    pack = Pack("Show.S01E01.mkv")
+    assert play.resolve_choice(Resolver(pack, store()), cand(), show_episode(), "Show", LeftScreen()) == play.BACK
+    assert len(pack.deleted) == 1 and not xbmcgui.yesno_calls
+
+
+def test_back_leaves_a_download_the_owner_said_yes_to():
+    pack = Pack("Show.S01E01.mkv", states=("downloading",))
+    resolver = Resolver(pack, store())
+    with pytest.raises(NotReady):
+        resolver.resolve(cand(), show_episode())
+    resolver.download_wanted()
+    resolver.leave()
+    assert pack.deleted == []
+    resolver.give_up(resolver.torrent_id)   # Back out of the file choice that follows: as before
+    assert len(pack.deleted) == 1
 
 
 # -- the finding-sources window ------------------------------------------------------------------------------------------------

@@ -25,16 +25,18 @@ import math
 import json
 import threading
 import time
+from urllib.parse import parse_qsl, urlsplit
 
 import xbmc
 
 from resources.lib import router
-from resources.lib.kodi import log, paths, player, ui
+from resources.lib.kodi import handover, log, paths, player, ui
+from resources.lib.kodi.handover import HANDOFF_PROPERTY
 from resources.lib.playback import streams
 from resources.lib.playback.session import Session
 from resources.lib.storage.watching import WatchHistory
 
-HANDOFF_PROPERTY = "novaflix.playing"
+READY = router.build_url("play/ready")   # the address of every stream NovaFlix plays (ui.play)
 HANDOFF_MAX_AGE_S = 30    # Kodi starts to open a stream within seconds; older, it is not what opens now
 OK_BOX = "Window.IsVisible(okdialog)"
 PLAYBACK_FAILED = 16026   # Kodi's own string: the heading of its box for a stream it could not open
@@ -54,14 +56,19 @@ TAB_AUDIO = {"pl": "pol"}                 # picked in the Polish tab: Polish sou
 _clock = time.time
 
 
-def _take_announced(free_since=0.0):
-    """The playback the plugin announced: (payload, Session), or None. Taken: the property is cleared, and one
-    too old to be what Kodi opens now is dropped. free_since: when Kodi was done opening the file before this
-    one; the wait for that does not count as age."""
-    payload = ui.get_window_property(HANDOFF_PROPERTY)
+def _take_announced(free_since=0.0, start=None):
+    """The playback the plugin announced: (payload, Session), or None. Taken: the property is cleared.
+    start: the number of the start Kodi opens (PlaybackMonitor._start_opening). Only its own announcement is taken; one that
+    waits for a later pick stays, and a start the owner called off is still known by its number. Without it (None) the one
+    that waits is taken, unless it is too old to be what Kodi opens now. free_since: when Kodi was done opening the file
+    before this one; the wait for that does not count as age."""
+    payload = waiting = ui.get_window_property(HANDOFF_PROPERTY)
+    if start is not None and (not start or handover.start_of(waiting) != start):
+        payload = handover.called_off_start(start)
     if not payload:
         return None
-    ui.clear_window_property(HANDOFF_PROPERTY)
+    if payload == waiting:
+        ui.clear_window_property(HANDOFF_PROPERTY)
     try:
         data = json.loads(payload)
         session = Session(data["type"], data["id"], data.get("season"), data.get("episode"), data.get("resume_s"),
@@ -70,7 +77,7 @@ def _take_announced(free_since=0.0):
     except (ValueError, KeyError, TypeError):
         log.warning("ignoring unreadable playback hand-off")
         return None
-    if age > HANDOFF_MAX_AGE_S:
+    if start is None and age > HANDOFF_MAX_AGE_S:
         log.info(f"playback of {session.media_type}:{session.tmdb_id} never started")
         return None
     return payload, session
@@ -185,6 +192,8 @@ class PlaybackMonitor(xbmc.Player):
         super().__init__()
         self._dir = directory or paths.profile_dir()
         self.session = None
+        self._payload = None        # what the plugin announced for it
+        self._unwanted = False      # what plays was called off by the owner: to be stopped
         self._prompts = []          # [(Prompt, close_at, skip interval or None)]
         self._threads = []
         self._transition = None     # [kind, title page, url, deadline]: waiting for the player to close
@@ -198,8 +207,20 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self._finish()  # opened over the playing one: no stop event comes for that
         self._unopened = None
+        self._unwanted = False
         free_since = _clock() if self._opening is not None else self._opened_at
-        self._opening = _take_announced(free_since) or False
+        self._opening = _take_announced(free_since, self._start_opening()) or False
+
+    def _start_opening(self):
+        """The number of the start Kodi opens or plays: "" for a video that is not NovaFlix's, None when Kodi does not say
+        (it has just stopped)."""
+        try:
+            address = self.getPlayingItem().getPath()
+        except RuntimeError:
+            return None
+        if not address.startswith(READY):
+            return ""
+        return dict(parse_qsl(urlsplit(address).query)).get("start", "")
 
     def onAVStarted(self):
         opening, self._opening = self._opening, None
@@ -207,11 +228,16 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self._finish()  # switched without a stop event
         if opening is None:            # the service started while the file was being opened
-            opening = _take_announced()
+            opening = _take_announced(start=self._start_opening())
         if not opening:
             return
         payload, session = opening
-        self.session = session
+        if handover.called_off(payload):
+            log.info("the owner went back while it opened: stopping it")
+            self._unwanted = True
+            self._stop_unwanted()
+            return
+        self.session, self._payload = session, payload
         if session.is_file:
             return  # My TorBox file: only Back is looked after (tick)
         self._background(self._clean_up, payload)
@@ -219,6 +245,7 @@ class PlaybackMonitor(xbmc.Player):
 
     def onPlayBackStopped(self):
         opening, self._opening = self._opening, None
+        self._unwanted = False
         self._finish()
         if opening:
             payload, session = opening
@@ -229,8 +256,17 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self.session.position = time / 1000.0  # a jump to the end can end the file before the next tick
 
+    def _stop_unwanted(self):
+        """Not while the owner's next pick waits its turn: a stop would take that away too, and Kodi replaces this one by
+        itself."""
+        waiting = ui.get_window_property(HANDOFF_PROPERTY)
+        if not waiting or handover.called_off(waiting):
+            self._unwanted = False
+            self.stop()
+
     def onPlayBackEnded(self):
         self._opening = None
+        self._unwanted = False
         session = self.session
         following = next((run for prompt, _, _, run in self._prompts if run and prompt.is_open),
                          None) if session is not None else None
@@ -254,7 +290,9 @@ class PlaybackMonitor(xbmc.Player):
         the torrent stays (perhaps just downloaded) for the next try. Either way Kodi has dropped a file that was
         waiting its turn, so its announcement goes too; one made after the stop is a new pick and stays."""
         session, payload, deadline, failed, waiting = self._unopened
-        if _error_box():
+        if handover.called_off(payload):  # nobody waits for it: no question, only the announcement goes
+            failed = False
+        if not handover.called_off(payload) and _error_box():
             self._unopened[3] = True
         elif failed and xbmc.getCondVisibility(OK_BOX):
             pass  # some other box now: ask when it is gone
@@ -263,7 +301,7 @@ class PlaybackMonitor(xbmc.Player):
             self._opening_failed(session, payload)
         elif deadline is None:
             self._unopened[2] = now + ERROR_BOX_WAIT_S
-        elif now >= deadline:
+        elif now >= deadline and not handover.is_waiting():  # else Kodi has yet to ask for the pick that waits
             self._drop(waiting)
 
     def _drop(self, waiting):
@@ -358,10 +396,16 @@ class PlaybackMonitor(xbmc.Player):
         if self._transition is not None:
             self._continue_transition(now)
             return
+        if self._unwanted:
+            self._stop_unwanted()
+            return
         session = self.session
         if session is None:
             if self._unopened is not None:
                 self._check_unopened(now)
+            return
+        if handover.called_off(self._payload):  # it began to play in the moment the owner went back
+            self.stop()
             return
         try:
             if not self.isPlayingVideo():

@@ -12,8 +12,9 @@ import time
 from resources.lib import errors, router
 from resources.lib.debrid.resolver import AmbiguousFile, BadSource, NotReady, Resolver
 from resources.lib.debrid import service
-from resources.lib.kodi import log, paths, ui
-from resources.lib.playback.monitor import HANDOFF_PROPERTY
+from resources.lib.gui import start
+from resources.lib.kodi import handover, log, paths, ui
+from resources.lib.kodi.handover import HANDOFF_PROPERTY
 from resources.lib.storage.added import AddedTorrents
 from resources.lib.storage.watching import WatchHistory
 
@@ -117,10 +118,12 @@ def _say_not_started(exc, heading):
         ui.ok(heading, ui.string(30577) % (service.label(), exc.status))
 
 
-def resolve_choice(resolver, candidate, wanted, heading):
+def resolve_choice(resolver, candidate, wanted, heading, screen=None):
     """Stream for the chosen source: (url, filename), or BACK / STOP. Asks about ambiguous files
     and downloads; never switches to another source on its own (DEC-004). Whatever goes wrong with one source is
-    said and ends in BACK; only a rejected API key (AuthError) leaves the list."""
+    said and ends in BACK; only a rejected API key (AuthError) leaves the list. screen: what the owner sees meanwhile
+    (gui/start.py); Back on it ends in BACK too."""
+    screen = screen or start.Screen()
     ui.hold_back(ui.OPENING_S)  # the list has just closed and the spinner is not up yet
     chosen_file, torrent_id = None, None
     waiting = None  # (torrent, file) the owner agreed to download first
@@ -130,8 +133,12 @@ def resolve_choice(resolver, candidate, wanted, heading):
                 # In here, because a download can end in a bad source too, or in files the owner has to choose from.
                 (download_id, file_id), waiting = waiting, None
                 return download_and_wait(resolver, download_id, candidate, wanted, heading, file_id=file_id)
-            with ui.spinner():
+            with screen.loading():
                 return resolver.resolve(candidate, wanted, chosen_file, torrent_id)
+        except start.CalledOff:
+            with ui.spinner():
+                resolver.leave()
+            return BACK
         except AmbiguousFile as exc:
             index = ui.select(ui.string(30189), [path for _, path in exc.files])
             if index < 0:
@@ -147,6 +154,7 @@ def resolve_choice(resolver, candidate, wanted, heading):
                 resolver.give_up(exc.torrent_id)
                 return BACK
             waiting = (exc.torrent_id, exc.file_id)
+            resolver.download_wanted()
         except BadSource as exc:
             log.info(f"source not playable: {exc}")
             if "blocked" in str(exc) and candidate.info_hash:
@@ -162,16 +170,25 @@ def resolve_choice(resolver, candidate, wanted, heading):
 
 
 def hand_off(request, resolver, handoff):
-    """Tell the service what plays (IDs only, SEC-15): when, the resume point and the torrent to clean up."""
+    """Tell the service what plays (IDs only, SEC-15): when, the resume point and the torrent to clean up. Returns (what it
+    was told, where it starts in seconds)."""
     added = AddedTorrents(paths.profile_dir())
     ours = resolver.torrent_id
-    handoff["at"] = int(time.time())  # a stream that never starts is not the next video's
+    handoff.update(_when())
     resume = resume_of(request, handoff)
     if resume > 0:
         handoff["resume_s"] = resume  # M12 screens: NovaFlix asks about resuming, the service seeks
     if ours and added.is_ours(ours) and not added.is_kept(ours):
         handoff["cleanup_torrent"] = str(ours)
-    ui.set_window_property(HANDOFF_PROPERTY, json.dumps(handoff))
+    announced = json.dumps(handoff)
+    ui.set_window_property(HANDOFF_PROPERTY, announced)
+    return announced, resume
+
+
+def _when():
+    """at: a stream that never starts is not the next video's. start: tells two starts of one episode apart
+    (handover.call_off)."""
+    return {"at": int(time.time()), "start": int(time.monotonic() * 1000)}
 
 
 def resume_of(request, handoff):
@@ -184,9 +201,15 @@ def resume_of(request, handoff):
 
 def ready(request):
     """The last step (ui.play): Kodi asks for the stream that was just chosen."""
-    from resources.lib.kodi import handover
     stream = handover.take(request.params.get("key", ""))
-    if stream is None:
+    announced = (stream or {}).get("announced")
+    if announced and request.stopped is not None and request.stopped.waitForAbort(0.02):
+        # A Back reached Kodi's own spinner, which the start screen had not closed yet: Kodi drops the start and stops
+        # this call. The screen hears of it here.
+        handover.call_off(announced)
+    if stream is None or handover.called_off(announced):
+        if announced and ui.get_window_property(HANDOFF_PROPERTY) == announced:
+            ui.clear_window_property(HANDOFF_PROPERTY)
         ui.resolve_failed(request.handle)
     else:
         ui.resolve(request.handle, stream["url"], stream["info"], stream["art"])
@@ -204,6 +227,7 @@ def play_account_file(request, rd, torrent_id, file_id):
         ui.ok(service.label(), ui.string(30191) % str(exc))
         return
     # No title is known: the service only stops it when the owner backs out of the video (as for films and episodes).
-    ui.set_window_property(HANDOFF_PROPERTY, json.dumps({"type": "file", "id": 0, "at": int(time.time())}))
+    announced = json.dumps({"type": "file", "id": 0, **_when()})
+    ui.set_window_property(HANDOFF_PROPERTY, announced)
     ui.play(url, {"Title": filename, "MediaType": "video"}, {}, router.build_url(request.path, **request.params),
-            kodi_resumes=request.resume)
+            kodi_resumes=request.resume, announced=announced)
