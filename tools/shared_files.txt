@@ -1,0 +1,13 @@
+# Files the sister add-on NovaFlix copies from AniVerse, the source of both (DEC-076). Change them here, never in the copy.
+# {addon}: the add-on's folder. What a file here may use of its add-on: tests/test_shared_files.py.
+{addon}/resources/lib/gui/flight.py
+{addon}/resources/lib/gui/intro.py
+{addon}/resources/lib/gui/motion.py
+{addon}/resources/lib/gui/start.py
+{addon}/resources/lib/gui/upnext.py
+{addon}/resources/lib/gui/wave.py
+{addon}/resources/lib/kodi/handover.py
+tests/test_shared_files.py
+tools/layout_parts.py
+tools/motion_screens.py
+tools/shared_files.txt

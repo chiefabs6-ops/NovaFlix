@@ -12,6 +12,13 @@ tests/test_layouts.py::test_generated_sections_are_current fails when a file is 
 import os
 import re
 
+try:
+    from tools import motion_screens
+    from tools.layout_parts import _visible, group, img, lbl, lines, neg
+except ImportError:
+    import motion_screens
+    from layout_parts import _visible, group, img, lbl, lines, neg
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LAYOUTS = os.path.join(ROOT, "plugin.video.novaflix", "resources", "skins", "Default", "1080i")
 
@@ -20,6 +27,8 @@ GROUND, S1, S2, S3 = "FF05070A", "FF0C1015", "FF141A21", "FF1E2630"
 INK, INK2, INK3 = "FFFFFFFF", "FFD3D8DF", "FF8F98A4"
 CYAN, CYAN_HI, CYAN_INK = "FF00A6D6", "FF35CDF5", "FF001820"
 OK, WARN, BAD = "FF3FD28F", "FFF5B04F", "FFFF6B7A"
+# NovaFlix's look for the big moves it shares with AniVerse (tools/motion_screens.py)
+LOOK = motion_screens.Look(ground=GROUND, surface=S2, accent=CYAN, ink=INK, ink2=INK2, ink3=INK3, ok=OK, track="33FFFFFF")
 
 # ControlGroup(9100).HasFocus without an id never turned true on Kodi 21: test the two controls
 MENU_OPEN = "[Control.HasFocus(100) | Control.HasFocus(101)]"
@@ -39,38 +48,8 @@ VIEW_TARGETS = [  # (condition, control) the sidebar and Settings hand focus to 
 
 # -- XML helpers -----------------------------------------------------------------------------------
 
-def neg(cond):
-    """The opposite condition, without a double "!!" (cond is one term)."""
-    return cond[1:] if cond.startswith("!") else "!" + cond
-
-
-def _visible(cond):
-    return f"<visible>{cond}</visible>" if cond else ""
-
-
-def img(left, top, width, height, texture, diffuse=None, border=None, visible=None, extra=""):
-    attrs = (f' border="{border}"' if border is not None else "") + (f' colordiffuse="{diffuse}"' if diffuse else "")
-    return (f'<control type="image"><left>{left}</left><top>{top}</top><width>{width}</width><height>{height}</height>'
-            f'<texture{attrs}>{texture}</texture>{extra}{_visible(visible)}</control>')
-
-
-def lbl(left, top, width, height, font, color, label, visible=None, align=None, aligny="center", extra=""):
-    parts = [f'<control type="label"><left>{left}</left><top>{top}</top><width>{width}</width><height>{height}</height>',
-             f"<font>{font}</font><textcolor>{color}</textcolor>"]
-    if align:
-        parts.append(f"<align>{align}</align>")
-    if aligny:
-        parts.append(f"<aligny>{aligny}</aligny>")
-    parts.append(f"<label>{label}</label>{extra}{_visible(visible)}</control>")
-    return "".join(parts)
-
-
 def onright():
     return "".join(f'<onright condition="{cond}">{target}</onright>' for cond, target in VIEW_TARGETS)
-
-
-def lines(*parts):
-    return "\n".join(p for p in parts if p)
 
 
 # -- sidebar: icon rail that opens into the menu ---------------------------------------------------
@@ -183,12 +162,6 @@ PULSE = '<animation effect="fade" start="55" end="100" time="900" pulse="true" c
 SPIN = '<animation effect="rotate" end="-360" center="auto" time="900" loop="true" condition="true">Conditional</animation>'
 
 
-def group(left, top, width, height, children, visible=None, extra="", control_id=None):
-    gid = f' id="{control_id}"' if control_id else ""
-    return lines(f'<control type="group"{gid}><left>{left}</left><top>{top}</top><width>{width}</width>'
-                 f'<height>{height}</height>{extra}{_visible(visible)}', children, "</control>")
-
-
 def zoom_when(condition, percent, center):
     return (f'<animation effect="zoom" start="100" end="{percent}" time="150" center="auto" '
             f'condition="{condition}" reversible="true">Conditional</animation>')
@@ -288,10 +261,10 @@ def wide_card(width, height, focused, episode=False, cid=None):
         lbl(38, height - 56, width - 58, 36, "font12", INK2, "$INFO[ListItem.Label2]",
             visible="!String.IsEmpty(ListItem.Property(avail))"),
         f'<control type="progress"><left>20</left><top>{height - 16}</top><width>{width - 40}</width><height>4</height>'
-        '<info>ListItem.PercentPlayed</info>'
+        '<info>ListItem.Property(played)</info>'
         '<texturebg border="2" colordiffuse="40FFFFFF">av-bar.png</texturebg>'
         f'<midtexture border="2" colordiffuse="{CYAN}">av-bar.png</midtexture>'
-        '<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible></control>',
+        '<visible>Integer.IsGreater(ListItem.Property(played),0)</visible></control>',
     ]
     if episode:  # an announced episode, not aired yet: dimmed
         body.insert(1, img(0, 0, width, height, "av-white.png", "8C05070A",
@@ -1332,6 +1305,9 @@ def _placed(button_xml, left, top):
     return button_xml.replace("<width>", f"<left>{left}</left><top>{top}</top><width>", 1)
 
 
+UP_NEXT_PICTURE = 1064, 722, 300   # left, top, width: where it stands on the Up next card
+
+
 def prompt():
     """Up next (text and two buttons, bottom right over a shade) or a lone Skip pill at the top right."""
     two = "!String.IsEmpty(Window.Property(button2))"
@@ -1365,7 +1341,7 @@ def prompt():
         img(0, 400, 1920, 680, "av-shade-bottom.png", visible=has_text),
         lbl(1064, 672, 760, 40, "font12", CYAN_HI, f"[B]{_addon(30533)}[/B]", visible=has_title),
         group(0, 0, 1920, 1080, lines(
-            img(1064, 722, 300, 169, "$INFO[Window.Property(art)]", extra="<aspectratio>scale</aspectratio>").replace(
+            img(*UP_NEXT_PICTURE, 169, "$INFO[Window.Property(art)]", extra="<aspectratio>scale</aspectratio>").replace(
                 "<texture>", '<texture diffuse="av-mask-wide10.png" background="true">'),
             '<control type="progress" id="9002"><left>1064</left><top>885</top><width>300</width><height>6</height>'
             '<texturebg border="2" colordiffuse="33FFFFFF">av-bar.png</texturebg>'
@@ -1426,6 +1402,8 @@ SECTIONS = {
     ("novaflix-progress.xml", "progress"): progress,
     ("novaflix-prompt.xml", "prompt"): prompt,
     ("novaflix-login.xml", "login"): login,
+    ("novaflix-start.xml", "start"): lambda: motion_screens.start(LOOK),
+    ("novaflix-upnext.xml", "upnext"): lambda: motion_screens.grow(LOOK, UP_NEXT_PICTURE),
     ("novaflix-app.xml", "push-related"): menu_push,
     ("novaflix-app.xml", "related"): related,
     ("novaflix-app.xml", "push-search"): menu_push,

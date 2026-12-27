@@ -178,9 +178,15 @@ class HomeView:
             self.app.report(error)
 
     def _fill_continue(self, page):
-        """The row again, in one go: the owner stays on the same title's card, else at the same position."""
+        """The row again: the same cards change in place, others fill it in one go. The owner stays on the same title's card,
+        else at the same position."""
         control_id = ROWS[0][1]
         w, old = self.app.window, self.pages.get(control_id)
+        self.app.checks.fill_in(page.cards)
+        if old and items.update(w, control_id, old.cards, page.cards):
+            self.pages[control_id] = page
+            self.app.checks.watch(control_id, page.cards)
+            return
         entries = items.to_listitems(page.cards)  # built first: the row must not stand empty meanwhile
         position = self.place.position(w.getControl(control_id))
         if old:

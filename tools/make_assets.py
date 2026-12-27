@@ -95,6 +95,21 @@ def vignette():
     return img
 
 
+def spotlight(size, colour, reach, points):
+    """stops() from the middle outwards: reach is the ellipse (share of width, share of height) where the last point is."""
+    w, h = size
+    img = Image.new("RGBA", size)
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            t = min(1.0, (((x - (w - 1) / 2) / (w * reach[0])) ** 2 + ((y - (h - 1) / 2) / (h * reach[1])) ** 2) ** 0.5)
+            for (p0, a0), (p1, a1) in zip(points, points[1:]):
+                if p0 <= t <= p1:
+                    px[x, y] = colour + (int(255 * (a0 + (a1 - a0) * (t - p0) / (p1 - p0)) + 0.5),)
+                    break
+    return img
+
+
 def fetch(url, name):
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, name)
@@ -184,6 +199,20 @@ def fanart():
         image.save(os.path.join(ROOT, addon, "fanart.png"), optimize=True)
 
 
+def animations():
+    """What the animations shared with AniVerse need (tools/layout_parts.py, tools/motion_screens.py)."""
+    def tick(d, k):
+        points = [(14 * k, 33 * k), (26 * k, 45 * k), (50 * k, 20 * k)]
+        d.line(points, fill=WHITE + (255,), width=6 * k, joint="curve")
+        for x, y in (points[0], points[-1]):
+            d.ellipse((x - 3 * k, y - 3 * k, x + 3 * k, y + 3 * k), fill=WHITE + (255,))
+    save(smooth((64, 64), tick), "av-i-check.png")
+    save(smooth((116, 116), lambda d, k: d.ellipse((0, 0, 116 * k - 1, 116 * k - 1), fill=WHITE + (255,))), "av-circle116.png")
+    save(rounded((64, 64), 14), "av-r14.png")
+    save(spotlight((480, 270), BG, (.75, .62), [(0, .85), (.45, .6), (1, .2)]), "av-shade-start.png")
+    save(stops((8, 32), False, WHITE, [(0, 0), (.3, .12), (.5, .6), (.7, .12), (1, 0)]), "av-line-glow.png")
+
+
 def main():
     os.makedirs(MEDIA, exist_ok=True)
     save(Image.new("RGBA", (8, 8), WHITE + (255,)), "av-white.png")
@@ -259,6 +288,7 @@ def main():
             elif i:
                 d.arc(box, -90, -90 + 18 * i, fill=CYAN + (255,), width=4 * k)
         save(smooth((44, 44), ring), f"av-ring-{i:02d}.png")
+    animations()
     icons()
     logo()
     fanart()

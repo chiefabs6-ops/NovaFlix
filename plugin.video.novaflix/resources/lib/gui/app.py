@@ -8,7 +8,7 @@ import copy
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, dialogs, fill, ids, items, lists
+from resources.lib.gui import actions, dialogs, fill, ids, items, lists, wave
 from resources.lib.gui.checks import AvailabilityChecks
 from resources.lib.gui.home import HomeView
 from resources.lib.gui.related import RelatedView
@@ -199,11 +199,13 @@ class GridView:
         """A list's cards with its title, chips and tabs; the card of left_at (where()) selected, else the first."""
         w = self.app.window
         position = fill.same_card(page.cards, left_at["card"], left_at["position"]) if left_at else 0
-        entries = items.to_listitems(page.cards)  # built first: the list must not stand empty meanwhile
+        in_place = items.update(w, self.cid, self.cards, page.cards)
+        entries = [] if in_place else items.to_listitems(page.cards)  # built first: the list must not stand empty meanwhile
         self.cards, self.more = list(page.cards), page.more
         w.setProperty("grid_title", page.title)
-        self.place.refill(w, self.cid, entries, position)
-        self.app.checks.follow_grid(self.cid, self.cards, min(position, len(entries) - 1))  # next-episode availability
+        if not in_place:
+            self.place.refill(w, self.cid, entries, position)
+        self.app.checks.follow_grid(self.cid, self.cards, min(position, len(self.cards) - 1))  # next-episode availability
         # the focused-title peek above the grid, only on pages of films and shows
         w.setProperty("grid_peek", "true" if any(c.kind_label for c in page.cards) else "")
         self._fill_chips(page.chips)
@@ -244,7 +246,7 @@ class GridView:
         control = self.app.window.getControl(self.cid)
         for index, url in pictures.items():
             if index < control.size():
-                control.getListItem(index).setArt({"fanart": url, "thumb": url})
+                wave.shown_card(self.app.window, self.cid, index).setArt({"fanart": url, "thumb": url})
 
     def switch_genres(self, media_type):
         """Films / Shows tab: the other genre list in place (Back still leaves Genres)."""

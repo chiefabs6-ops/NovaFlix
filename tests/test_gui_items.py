@@ -10,13 +10,13 @@ def test_card_to_listitem():
     assert item.art == {"poster": "p.jpg", "thumb": "b.jpg", "icon": "p.jpg", "fanart": "b.jpg"}
     assert item.properties["has_wide"] == "true"
     assert item.properties["note"] == "(Dub expected Fri 20 Feb)" and item.properties["kind"] == "show"
-    assert item.tag.values["ResumePoint"] == 754.0
+    assert item.properties["played"] == "52"   # the bar: 754 of 1440 s
 
 
 def test_tile_icon_and_missing_art():
     item = items.to_listitem(cards.tile("Comedy", ("grid", "genre:Comedy"), icon="grid_view"))
     assert item.properties["icon"] == "av-icon-grid_view.png" and item.art == {}
-    assert "ResumePoint" not in item.tag.values
+    assert item.properties["played"] == ""
 
 
 def test_listitem_carries_card_details():

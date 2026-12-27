@@ -1189,3 +1189,19 @@ msgstr ""
 msgctxt "#30578"
 msgid "The cache is in use and could not be cleared. Try again."
 msgstr ""
+
+msgctxt "#30579"
+msgid "Animations"
+msgstr ""
+
+msgctxt "#30580"
+msgid "Full: the big animations when NovaFlix, a title page or a video opens, and when you finish a show. Calm: short fades only."
+msgstr ""
+
+msgctxt "#30581"
+msgid "Full"
+msgstr ""
+
+msgctxt "#30582"
+msgid "Calm"
+msgstr ""

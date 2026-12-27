@@ -9,9 +9,13 @@ import hashlib
 import json
 import os
 
+from resources.lib import brand
 from resources.lib.kodi import ui
 
-PROPERTY = "novaflix.stream"
+HANDOFF_PROPERTY = f"{brand.PREFIX}.playing"      # the announcement of the video that starts now
+PROPERTY = f"{brand.PREFIX}_stream"
+UNWANTED = f"{brand.PREFIX}_called_off"   # the announcements (playback/monitor.py) of the last starts the owner called off
+REMEMBERED = 5   # a slow one can still be opening while the owner picks the next and calls that off too
 
 
 def _scramble(data, key):
@@ -35,3 +39,44 @@ def take(key):
         return None
     ui.clear_window_property(PROPERTY)
     return payload
+
+
+def is_waiting():
+    """Kodi has not asked for the stream yet: xbmc.Player().play() only leaves it a message."""
+    return bool(ui.get_window_property(PROPERTY))
+
+
+def start_of(announced):
+    """The number of the start this announcement is about ("" for none): ui.play puts it in the address Kodi plays, so the
+    service can tell which start a file belongs to."""
+    try:
+        return str(json.loads(announced or "{}").get("start") or "")
+    except (ValueError, AttributeError):
+        return ""
+
+
+def _marks():
+    try:
+        return json.loads(ui.get_window_property(UNWANTED) or "[]")
+    except ValueError:
+        return []
+
+
+def call_off(announced):
+    """The owner changed their mind. True: Kodi has not asked for the stream yet and will get none. False: Kodi is opening it.
+    Then the service stops it once it plays (called_off); a stop before that would hold Kodi's whole screen until the server
+    answers. The mark comes first and play/ready looks at it last, so no start slips through between the two."""
+    ui.set_window_property(UNWANTED, json.dumps(([m for m in _marks() if m != announced] + [announced])[-REMEMBERED:]))
+    if not is_waiting():
+        return False
+    ui.clear_window_property(PROPERTY)
+    return True
+
+
+def called_off(announced):
+    return bool(announced) and announced in _marks()
+
+
+def called_off_start(start):
+    """The announcement of this called-off start, or None."""
+    return next((m for m in _marks() if start and start_of(m) == start), None)
