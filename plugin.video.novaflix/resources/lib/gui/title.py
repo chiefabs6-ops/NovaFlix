@@ -14,7 +14,7 @@ import xbmc
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, card_moves, cards, dialogs, fill, ids, items, motion, poster_flight, wave
+from resources.lib.gui import actions, card_moves, cards, dialogs, fill, finish, ids, items, motion, poster_flight, wave
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
@@ -531,6 +531,10 @@ class TitlePage:
         if self._leave_due and not self.moves.running:
             self._leave_due = False
             self._leave_season()
+        finished = None if self.moves.running or self._before is not None else finish.take(self.ident)   # after the tick
+        if finished and finish.show(finished):
+            self.result = ("more", media.TV, finished)
+            self.window.close()
 
     def _leave_season(self):
         """The video just seen was the last one missing of this season: on to the next, as the page would open now."""

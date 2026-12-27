@@ -1209,3 +1209,23 @@ msgstr ""
 msgctxt "#30583"
 msgid "In My List"
 msgstr ""
+
+msgctxt "#30584"
+msgid "You finished"
+msgstr ""
+
+msgctxt "#30585"
+msgid "Watched"
+msgstr ""
+
+msgctxt "#30586"
+msgid "%d episodes"
+msgstr ""
+
+msgctxt "#30587"
+msgid "1 episode"
+msgstr ""
+
+msgctxt "#30588"
+msgid "Close"
+msgstr ""

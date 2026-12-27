@@ -1555,6 +1555,18 @@ def login():
     )
 
 
+def finished():
+    """You finished a show (gui/finish.py): the panel and its moves are tools/motion_screens.py finish()."""
+    has_more = "!String.IsEmpty(Window.Property(more))"
+    more = row_button(740, 400, _addon(30418), True, visible=has_more, auto=True).replace(
+        "</label>", "</label><onleft>741</onleft><onright>741</onright>", 1)
+    close = row_button(741, 300, _addon(30588), False, auto=True).replace(
+        "</label>", f'</label><onleft condition="{has_more}">740</onleft><onright condition="{has_more}">740</onright>', 1)
+    poster = img(*motion_screens.POSTER, "$INFO[Window.Property(poster)]", extra="<aspectratio>scale</aspectratio>").replace(
+        "<texture>", '<texture diffuse="av-mask-poster10.png" background="true">')
+    return motion_screens.finish(LOOK, _addon(30584), _addon(30585), poster, lines(more, close))
+
+
 def loading():
     """The small spinner while something loads (grid pages, the next page of a grid)."""
     return group(1600, 990, 280, 60, lines(
@@ -1581,6 +1593,7 @@ SECTIONS = {
     ("novaflix-progress.xml", "progress"): progress,
     ("novaflix-prompt.xml", "prompt"): prompt,
     ("novaflix-login.xml", "login"): login,
+    ("novaflix-finish.xml", "finish"): finished,
     ("novaflix-start.xml", "start"): lambda: motion_screens.start(LOOK),
     ("novaflix-upnext.xml", "upnext"): lambda: motion_screens.grow(LOOK, UP_NEXT_PICTURE),
     ("novaflix-app.xml", "push-related"): menu_push,

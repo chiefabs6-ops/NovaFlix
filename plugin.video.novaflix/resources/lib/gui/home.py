@@ -191,6 +191,11 @@ class HomeView:
             self._before, self._hold_until = None, 0.0
             self.moves.end()
 
+    @property
+    def is_moving(self):
+        """A card moves, or waits for the answer it will move to."""
+        return self.moves.running or self._waiting is not None
+
     def settle(self):
         """The move is over; a row that waited comes now."""
         with self._filling:

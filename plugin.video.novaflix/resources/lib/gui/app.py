@@ -8,7 +8,7 @@ import copy
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, card_moves, dialogs, fill, ids, intro, items, lists, motion, wave
+from resources.lib.gui import actions, card_moves, dialogs, fill, finish, ids, intro, items, lists, motion, wave
 from resources.lib.gui.checks import AvailabilityChecks
 from resources.lib.gui.home import HomeView
 from resources.lib.gui.related import RelatedView
@@ -445,6 +445,11 @@ class App:
         if self.watch.over(bool(self.window.getProperty(motion.PROPERTY)), card_moves._clock()):
             self._refresh(played=not self._busy)  # a title page on top plays its own move
         if not self._busy:  # a dialog or the title page on top takes the phone's search itself
+            finished = None if self.home.is_moving else finish.take()   # the tick on the card comes first
+            if finished:
+                with self.busy():
+                    if finish.show(finished):
+                        self.run(("more", media.TV, finished))
             text = actions.phone_search()
             if text:
                 self._show_search(text)
