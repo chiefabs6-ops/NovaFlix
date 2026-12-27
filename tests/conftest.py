@@ -52,3 +52,11 @@ def isolate_module_state(monkeypatch):
 
 def _no_network(method, url, headers, body, timeout, context):
     raise AssertionError(f"test tried to reach the network: {method} {url}")
+
+
+def pytest_collection_modifyitems(items):
+    """Until NovaFlix's own animations are in (the next step, planning/decisions.md DEC-072), no card asks for the mark of a
+    move. strict: this turns red as soon as one does, and then goes."""
+    for item in items:
+        if item.name == "test_the_layouts_ask_for_the_mark_that_moves_set":
+            item.add_marker(pytest.mark.xfail(reason="no animated cards yet", strict=True))

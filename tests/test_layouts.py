@@ -195,11 +195,14 @@ def test_menu_condition_does_not_use_controlgroup_without_an_id(name):
 
 @pytest.mark.parametrize("name", XMLS)
 def test_zoom_animations_centre_on_the_control(name):
-    """An explicit centre is in screen coordinates: the focused Play button slid down and right."""
+    """An explicit centre is in screen coordinates: the focused Play button slid down and right. Only a group as big as the
+    screen, at its corner, may have one."""
     root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
-    for anim in root.iter("animation"):
-        if anim.get("effect") == "zoom":
-            assert anim.get("center") == "auto", f"{name}: zoom centre {anim.get('center')}"
+    for control in root.iter("control"):
+        whole = [control.findtext(t) for t in ("left", "top", "width", "height")] == ["0", "0", "1920", "1080"]
+        for zoom in [a for a in control.findall("animation") if a.get("effect") == "zoom"] + [
+                e for e in control.findall("animation/effect") if e.get("type") == "zoom"]:
+            assert zoom.get("center") == "auto" or whole, f"{name}: zoom centre {zoom.get('center')}"
 
 
 @pytest.mark.parametrize("name", ["novaflix-app.xml", "novaflix-sources.xml"])

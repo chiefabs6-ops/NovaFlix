@@ -37,6 +37,7 @@ SHOW_RELATED = 502
 SHOW_SEASON = 503   # season tabs (TV): a horizontal list, one pill per season
 SHOW_EPISODES = 510
 SHOW_PLOT = 520     # the plot: focusable so it can scroll through
+POSTER_FLIGHT = 540  # the picked poster flying onto the page (gui/flight.py)
 SOURCES_LIST = 600
 SOURCES_BEST = 601          # board 3: the best pick, a list of one row
 SOURCES_LANGUAGES = 602     # the language tabs (chips)

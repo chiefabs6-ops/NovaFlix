@@ -1,0 +1,16 @@
+{
+ "commit": "02684dc1bfbb213a0e3f5c793fea8f1e2baaef13",
+ "files": {
+  "plugin.video.novaflix/resources/lib/gui/flight.py": "d1ff605e08a67342a42ccb17214066c6bf17e514149c55e8a483d5c508941f11",
+  "plugin.video.novaflix/resources/lib/gui/intro.py": "128df8b4350ca5360f77d0ba57e09397966573b0648c5de0c0735aa6d9102442",
+  "plugin.video.novaflix/resources/lib/gui/motion.py": "ec49404a2a96ed26835c2a638d9ba49b22940bdae281ec430e9d8377a384979c",
+  "plugin.video.novaflix/resources/lib/gui/start.py": "51fc1db5c5a62e5992a5388289d929208329cb7f00e1ffc9cf1b3081bcaa84a9",
+  "plugin.video.novaflix/resources/lib/gui/upnext.py": "8963ec6da8e74a49e1778a452d68695564b7a5fad69acf49bd4a26cf993d1ca7",
+  "plugin.video.novaflix/resources/lib/gui/wave.py": "6f45614ac3c859f990bf804569278dbba944798d8c278ffeb23d408b558eec50",
+  "plugin.video.novaflix/resources/lib/kodi/handover.py": "773b00ffedb4809367402812b0a154f82b090df310e0f384510c02d18de3e6cd",
+  "tests/test_shared_files.py": "e7f433caf4f7db7d96a4b07a3703fec46fd1c0436840904ba2ef4daa0bf3d2f6",
+  "tools/layout_parts.py": "6380a19a724da75cc2ff0f75f316bb5890533e2def7b916a397bbb057702a09b",
+  "tools/motion_screens.py": "31c25308888214a3ca8a4e11a39550629b8f919836d6f634e8f6a9d705054997",
+  "tools/shared_files.txt": "511606e0552a746aa737ca3fe5ba3d76f596876428312db85033c19c713d5272"
+ }
+}
