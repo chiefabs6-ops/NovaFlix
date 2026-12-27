@@ -131,3 +131,9 @@ def test_home_only_moves_while_the_intro_plays():
                 assert effect.get("end") == "0,0" and ends(effect) <= 1500
                 rises.append(int(effect.get("delay")))
     assert len(rises) == 5 and [b - a for a, b in zip(rises, rises[1:])] == [80] * 4
+
+
+def test_the_window_does_not_fade_in_under_the_logo():
+    """A window that fades in is see-through as a whole: Home shone through the cover (seen in Kodi, 2026-12-27)."""
+    [opens] = [a for a in ET.parse(XML).getroot().findall("animation") if a.text == "WindowOpen"]
+    assert opens.get("condition") == "String.IsEmpty(Window.Property(intro))"

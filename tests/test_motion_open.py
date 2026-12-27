@@ -77,14 +77,21 @@ def test_the_overlay_is_an_empty_picture():
     assert overlay.get("type") == "image" and not (overlay.findtext("texture") or "")
 
 
-def test_the_page_is_covered_until_it_is_filled_only_with_full():
+def test_the_parts_wait_for_the_whole_page_only_with_full():
+    """See-through, not hidden: Kodi gives no focus to a hidden button, and Play gets it as the page comes."""
+    root = ET.parse(SKIN).getroot()
+    [page] = [c for c in root.find("controls") if any(b.get("id") == "500" for b in c.iter("control"))]
+    assert page.findtext("visible") == "!String.IsEmpty(Window.Property(title))"
+    [waits] = page.findall("animation")
+    assert waits.get("condition") == f"{FULL} + {gen_layouts.neg(gen_layouts.PAGE_IN)}" and waits.get("reversible") == "false"
+    assert [(e.get("type"), e.get("end"), e.get("time")) for e in waits.findall("effect")] == [("fade", "0", "0")]
+
+
+def test_nothing_covers_the_flying_poster():
     parts = list(ET.parse(SKIN).getroot().find("controls"))
-    play = next(n for n, c in enumerate(parts) if any(b.get("id") == "500" for b in c.iter("control")))
-    [cover] = [n for n, c in enumerate(parts) if c.findtext("visible") == f"{FULL} + {gen_layouts.neg(gen_layouts.PAGE_IN)}"]
-    shapes = next(n for n, c in enumerate(parts) if "(flying)" in (c.findtext("visible") or ""))
-    spinner = next(n for n, c in enumerate(parts) if any("av-spinner.png" == t.text for t in c.iter("texture")))
-    overlay = next(n for n, c in enumerate(parts) if c.get("id") == str(ids.POSTER_FLIGHT))
-    assert play < cover < shapes < spinner < overlay
+    assert parts[-1].get("id") == str(ids.POSTER_FLIGHT)
+    [shapes] = [c for c in parts if "(flying)" in (c.findtext("visible") or "")]
+    assert "String.IsEmpty(Window.Property(flying))" in shapes.findtext("visible")
 
 
 # -- the flight ------------------------------------------------------------------------------------

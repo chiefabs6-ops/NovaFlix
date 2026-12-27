@@ -4,7 +4,8 @@
      and gui/related.py. -->
 <window>
   <defaultcontrol>201</defaultcontrol>
-  <animation effect="fade" start="0" end="100" time="250">WindowOpen</animation>
+  <!-- not under the logo (gui/intro.py): a window that fades in is see-through, and Home shone through the logo's dark cover -->
+  <animation effect="fade" start="0" end="100" time="250" condition="String.IsEmpty(Window.Property(intro))">WindowOpen</animation>
   <animation effect="fade" start="100" end="0" time="150">WindowClose</animation>
   <controls>
     <control type="image">

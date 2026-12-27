@@ -1172,13 +1172,13 @@ def show():
                 '<focusedlayout width="400" height="250">', episode_card(True), "</focusedlayout>",
                 "</control>"), extra=one_move("Conditional", _fade(100, 0, 0, 160), reversible=False,   # gui/title.py _change_season
                                               condition=f"{MOTION_FULL} + !String.IsEmpty(Window.Property(leaving))"))),
-        ), visible="!String.IsEmpty(Window.Property(title))"),
-        # Full: nothing of the page shows before it is filled, or its parts would be there and then slide up
-        img(0, 0, 1920, 1080, "av-white.png", GROUND, visible=f"{MOTION_FULL} + {neg(PAGE_IN)}",
-            extra='<animation effect="fade" start="100" end="0" time="150">Hidden</animation>'),
+        ), visible="!String.IsEmpty(Window.Property(title))",
+              # Full: nothing of it shows before all is filled, or the parts would be there and then slide up. Not by <visible>:
+              # Play gets the focus at that moment, and Kodi gives none to a control it has not drawn as visible yet.
+              extra=one_move("Conditional", _fade(100, 0, 0, 0), condition=f"{MOTION_FULL} + {neg(PAGE_IN)}", reversible=False)),
         # first load: the page's shapes (a flying poster has the dark page for itself); a season switch only shows the spinner
-        group(0, 0, 1920, 1080, skeleton, visible=f"[String.IsEmpty(Window.Property(title)) | [{MOTION_FULL} + {neg(PAGE_IN)}]]"
-                                                  " + String.IsEmpty(Window.Property(flying))"),
+        group(0, 0, 1920, 1080, skeleton,
+              visible="String.IsEmpty(Window.Property(title)) + String.IsEmpty(Window.Property(flying))"),
         loading(),
     )
 
