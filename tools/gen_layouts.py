@@ -9,15 +9,17 @@ Usage:  .venv\\Scripts\\python tools\\gen_layouts.py
 tests/test_layouts.py::test_generated_sections_are_current fails when a file is out of date.
 """
 
+import functools
 import os
 import re
 
 try:
-    from tools import motion_screens
-    from tools.layout_parts import _visible, group, img, lbl, lines, neg
+    from tools import layout_parts as parts, motion_screens
+    from tools.layout_parts import _visible, group, img, lbl, lines, neg, one_move
 except ImportError:
+    import layout_parts as parts
     import motion_screens
-    from layout_parts import _visible, group, img, lbl, lines, neg
+    from layout_parts import _visible, group, img, lbl, lines, neg, one_move
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LAYOUTS = os.path.join(ROOT, "plugin.video.novaflix", "resources", "skins", "Default", "1080i")
@@ -29,6 +31,10 @@ CYAN, CYAN_HI, CYAN_INK = "FF00A6D6", "FF35CDF5", "FF001820"
 OK, WARN, BAD = "FF3FD28F", "FFF5B04F", "FFFF6B7A"
 # NovaFlix's look for the big moves it shares with AniVerse (tools/motion_screens.py)
 LOOK = motion_screens.Look(ground=GROUND, surface=S2, accent=CYAN, ink=INK, ink2=INK2, ink3=INK3, ok=OK, track="33FFFFFF")
+# ... and for its small ones (tools/layout_parts.py)
+MOTION_FULL = "String.IsEqual(Window.Property(motion),full)"   # gui/motion.py: the big animations are on
+MOVES_NOW = parts.moves_now("novaflix")
+wave_card = functools.partial(parts.wave_card, moving=MOVES_NOW)
 
 # ControlGroup(9100).HasFocus without an id never turned true on Kodi 21: test the two controls
 MENU_OPEN = "[Control.HasFocus(100) | Control.HasFocus(101)]"
@@ -89,17 +95,23 @@ def _sidebar_row(focused):
                 visible=f"{k} + {not_me} + {away} + {MENU_OPEN}"),
         ]
     k = _is("sub")
-    rows += [
+    # Explore was just opened (gui/app.py _fill_sidebar): the arrow turns, the entries come down one after another
+    turned = one_move("Conditional", 'type="rotate" start="180" end="0" center="364,30" time="200" tween="cubic" easing="out"',
+                      condition=f"String.IsEqual(ListItem.Property(wave),open) + {MOVES_NOW}", reversible=False) if focused else ""
+    entries = [
         lbl(110, 0, 290, 60, "font13", INK, "$INFO[ListItem.Label]", visible=f"{k} + {me}"),
         lbl(110, 0, 290, 60, "font12", INK, "$INFO[ListItem.Label]",
             visible=f"{k} + {not_me} + {ACTIVE} + {MENU_OPEN}"),
         lbl(110, 0, 290, 60, "font12", INK3, "$INFO[ListItem.Label]",
             visible=f"{k} + {not_me} + {IDLE} + {MENU_OPEN}"),
+    ]
+    rows += entries if focused else [wave_card(lines(*entries), 420, 60, False, turns=7, step=28, rise=-22, time=190, start=30)]
+    rows += [
         # Explore's open / closed chevron
         img(352, 18, 24, 24, "av-icon-expand_more.png", INK3,
             visible=f"{_is('explore')} + String.IsEmpty(Window.Property(explore_open)) + {MENU_OPEN}"),
         img(352, 18, 24, 24, "av-icon-expand_less.png", INK3,
-            visible=f"{_is('explore')} + !String.IsEmpty(Window.Property(explore_open)) + {MENU_OPEN}"),
+            visible=f"{_is('explore')} + !String.IsEmpty(Window.Property(explore_open)) + {MENU_OPEN}", extra=turned),
     ]
     if focused:
         rows.insert(0, img(0, 12, 5, 36, "av-white.png", CYAN, visible=me))
@@ -310,11 +322,16 @@ def poster_card(width, height, focused, cid=None):
     return group(PAD, 16, width, height, "\n".join(body))
 
 
-def card_list(control_id, left, top, width, kind, nav, item_gap=20):
-    """A horizontal row of `kind` cards ('wide' 420x236 or 'poster' 200x300)."""
+def card_list(control_id, left, top, width, kind, nav, item_gap=20, wave=False):
+    """A horizontal row of `kind` cards ('wide' 420x236 or 'poster' 200x300). wave: its cards arrive one after another when
+    the page opens."""
     cw, ch = (420, 236) if kind == "wide" else (200, 300)
-    build = wide_card if kind == "wide" else poster_card
+    look = wide_card if kind == "wide" else poster_card
     height = ch + 30
+
+    def build(width, card_height, focused, cid):
+        card = look(width, card_height, focused, cid=cid)
+        return wave_card(card, width + item_gap, height, focused) if wave else card
     return lines(
         f'<control type="list" id="{control_id}"><left>{left}</left><top>{top}</top><width>{width}</width>'
         f'<height>{height}</height><orientation>horizontal</orientation>'
@@ -676,8 +693,10 @@ def _results_row(control_id, top, nav):
         f'<control type="list" id="{control_id}"><left>{X - PAD}</left><top>{top}</top><width>{1920 - X + PAD}</width>'
         f'<height>400</height><orientation>horizontal</orientation>'
         f'<scrolltime tween="quadratic" easing="out">200</scrolltime>{nav}',
-        '<itemlayout width="220" height="400">', _captioned_poster(200, 300, False, control_id), "</itemlayout>",
-        '<focusedlayout width="220" height="400">', _captioned_poster(200, 300, True, control_id), "</focusedlayout>",
+        '<itemlayout width="220" height="400">', wave_card(_captioned_poster(200, 300, False, control_id), 220, 400, False),
+        "</itemlayout>",
+        '<focusedlayout width="220" height="400">', wave_card(_captioned_poster(200, 300, True, control_id), 220, 400, True),
+        "</focusedlayout>",
         "</control>")
 
 
@@ -778,21 +797,26 @@ def grid():
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
         # with nothing above it, Up on the first row stays there (Kodi would go round to the last card)
         "<onleft>100</onleft>" + _nav(up=[(CHIPS_ON, 420), (TABS_ON, 413), (f"{neg(CHIPS_ON)} + {neg(TABS_ON)}", "noop")]),
-        f'<itemlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, False, cid=400), "</itemlayout>",
-        f'<focusedlayout width="{cw + 22}" height="{ch + 36}">', poster_card(cw, ch, True, cid=400), "</focusedlayout>",
+        f'<itemlayout width="{cw + 22}" height="{ch + 36}">',
+        wave_card(poster_card(cw, ch, False, cid=400), cw + 22, ch + 36, False), "</itemlayout>",
+        f'<focusedlayout width="{cw + 22}" height="{ch + 36}">',
+        wave_card(poster_card(cw, ch, True, cid=400), cw + 22, ch + 36, True), "</focusedlayout>",
         f"{_visible(neg(tiles_on))}</control>")
     # tile pages (Genres, My TorBox): the full height under the heading, 150 to 1050; four tiles across, five rows
     gw, gh = 400, 152
+
+    def tile(build, focused):
+        return wave_card(build(gw, gh, focused, cid=401), gw + 22, 180, focused, turns=4, step=84)
     tiles = lines(
         f'<control type="panel" id="401"><left>{X - PAD}</left><top>150</top><width>{1920 - X + PAD}</width><height>900</height>',
         '<orientation>vertical</orientation><scrolltime tween="quadratic" easing="out">200</scrolltime>',
         "<onleft>100</onleft>" + _nav(up=[(GENRES_SHOWN, 411), (neg(GENRES_SHOWN), "noop")]),
-        f'<itemlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', genre_card(gw, gh, False, cid=401),
+        f'<itemlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', tile(genre_card, False),
         "</itemlayout>",
-        f'<focusedlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', genre_card(gw, gh, True, cid=401),
+        f'<focusedlayout width="{gw + 22}" height="180" condition="{GENRES_SHOWN}">', tile(genre_card, True),
         "</focusedlayout>",
-        f'<itemlayout width="{gw + 22}" height="180">', file_card(gw, gh, False, cid=401), "</itemlayout>",
-        f'<focusedlayout width="{gw + 22}" height="180">', file_card(gw, gh, True, cid=401), "</focusedlayout>",
+        f'<itemlayout width="{gw + 22}" height="180">', tile(file_card, False), "</itemlayout>",
+        f'<focusedlayout width="{gw + 22}" height="180">', tile(file_card, True), "</focusedlayout>",
         f"{_visible(tiles_on)}</control>")
     empty = group(0, 0, 1920, 1080, lines(
         img(902, 330, 116, 116, "av-dot.png", S2),
@@ -836,7 +860,7 @@ def related():
             moves["down"] = rows_ids[n + 1]
         rows.append(group(0, 0, 1920, 380, lines(
             lbl(X, 0, 1200, 44, "font30_title", INK2, f"$INFO[Window.Property(rel{n}_title)]"),
-            card_list(rid, X - PAD, 44, 1920 - X + PAD, kind, _nav(**moves))),
+            card_list(rid, X - PAD, 44, 1920 - X + PAD, kind, _nav(**moves), wave=True)),
             visible=f"Integer.IsGreater(Container({rid}).NumItems,0)"))
     return lines(
         "\n".join(peeks),

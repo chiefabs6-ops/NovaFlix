@@ -245,6 +245,9 @@ def test_focused_cards_have_room_for_their_ring_and_zoom():
                 continue
             for layout in container.findall("focusedlayout"):
                 card = layout.find("control")
+                size = (layout.get("width"), layout.get("height"))
+                if card is not None and (card.findtext("width"), card.findtext("height")) == size:
+                    card = card.find("control")   # inside the group that moves the whole item
                 if card is None or card.get("type") != "group":
                     continue
                 assert int(card.findtext("left")) >= 16 and int(card.findtext("top")) >= 14, \

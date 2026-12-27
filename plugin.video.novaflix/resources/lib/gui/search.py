@@ -2,7 +2,7 @@
 """Search view of the app window (board 6): a search bar with From phone beside it, recent searches as
 chips, and the results split into a Films row and a Shows row. Results load in the background."""
 
-from resources.lib.gui import cards, fill, ids, items, lists
+from resources.lib.gui import cards, fill, ids, items, lists, wave
 from resources.lib.kodi import paths, ui
 from resources.lib.storage import searches
 
@@ -14,6 +14,7 @@ class SearchView:
         self.recent, self.films, self.shows = [], [], []
         self.row = None      # the results row a card was last chosen in
         self.left_at = None  # where() of an earlier visit: the card to come back to
+        self.arrives = False
 
     def where(self):
         """The result the owner chose last, for coming back to this search (App.back); None without one."""
@@ -22,10 +23,12 @@ class SearchView:
         position = max(self.app.window.getControl(self.row).getSelectedPosition(), 0)
         return {"key": f"search:{self.query}", "row": self.row, "card": self.selected(self.row), "position": position}
 
-    def load(self, query, left_at=None):
+    def load(self, query, left_at=None, wave=True):
+        """wave: False when the same results come back (pairing a phone)."""
         from resources.lib.net import phone_keyboard
         self.query = query
         self.row, self.left_at = None, left_at
+        self.arrives = wave and left_at is None
         w = self.app.window
         w.setProperty("search_query", query)
         w.setProperty("search_placeholder", ui.string(30546))
@@ -65,13 +68,17 @@ class SearchView:
             return
         self.films, self.shows = result
         target = ids.SEARCH_FILMS if self.films else ids.SEARCH_SHOWS if self.shows else None
-        for control_id, row, prop, string_id in ((ids.SEARCH_FILMS, self.films, "search_films_title", 30542),
-                                                 (ids.SEARCH_SHOWS, self.shows, "search_shows_title", 30543)):
+        entries = [items.to_listitems(row) for row in (self.films, self.shows)]
+        if self.arrives:
+            self.app.wave.play([row[:wave.ROW + 1] for row in entries], [row[0] for row in entries if row])
+        for control_id, row, shown, prop, string_id in (
+                (ids.SEARCH_FILMS, self.films, entries[0], "search_films_title", 30542),
+                (ids.SEARCH_SHOWS, self.shows, entries[1], "search_shows_title", 30543)):
             position = 0
             if row and self.left_at and self.left_at["row"] == control_id:
                 target = control_id
                 position = fill.same_card(row, self.left_at["card"], self.left_at["position"])
-            fill.Place().refill(w, control_id, items.to_listitems(row), position)
+            fill.Place().refill(w, control_id, shown, position)
             w.setProperty(prop, ui.string(string_id) % len(row) if row else "")
         if not self.films and not self.shows:
             w.setProperty("search_empty", ui.string(30545) % self.query)
@@ -108,7 +115,7 @@ class SearchView:
             self.app.run(("search_phone",))
         elif control_id == ids.SEARCH_UNPAIR:
             if actions.unpair_phone():
-                self.load(self.query)
+                self.load(self.query, wave=False)
         else:
             card = (self._selected(control_id, self.recent) if control_id == ids.SEARCH_RECENT
                     else self.selected(control_id))

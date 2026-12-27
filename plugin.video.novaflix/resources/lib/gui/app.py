@@ -8,7 +8,7 @@ import copy
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, dialogs, fill, ids, items, lists, wave
+from resources.lib.gui import actions, dialogs, fill, ids, items, lists, motion, wave
 from resources.lib.gui.checks import AvailabilityChecks
 from resources.lib.gui.home import HomeView
 from resources.lib.gui.related import RelatedView
@@ -42,6 +42,9 @@ VIEW_OF = {**dict.fromkeys((*ids.HERO_FOCUS, ids.HOME_RETRY, *ids.HOME_ROWS), "h
            **dict.fromkeys((*ids.GRIDS, ids.GRID_EMPTY_ACTION, ids.GENRE_TAB_FILMS, ids.GENRE_TAB_SHOWS, ids.GRID_TABS,
                             *ids.GRID_CHIP_BUTTONS, ids.GRID_CHIP_RESET), "grid"),
            **dict.fromkeys(ids.SEARCH_CONTROLS, "search"), **dict.fromkeys(ids.RELATED_ROWS, "related")}
+# The keys that end cards arriving in a wave. Not Select: Kodi sends its action after the click, which may have opened the next list.
+WAVE_ENDS = ids.ACTION_MOVES | ids.ACTION_BACK | ids.ACTION_CONTEXT
+GRID_DOWN = {ids.GRID: 2, ids.GRID_TILES: 5}   # rows on the screen (tools/gen_layouts.py grid)
 GRID_MORE_ROWS = 2  # the next page loads from this many rows before the end
 EMPTY_OFFERS = {"continue", "mylist"}  # empty personal lists offer "Browse Trending Now"
 EMPTY_ICONS = {"continue": "av-icon-play_circle.png", "mylist": "av-icon-bookmark.png"}
@@ -132,6 +135,7 @@ class GridView:
         self.tab_focus = False  # a tab changed the list: focus stays on the tabs
         self.place = fill.Place()
         self.left_at = None     # where() of an earlier visit: the card to come back to
+        self.arrives = False    # a page just opened: its first cards arrive in a wave
         self.refreshes = 0
 
     def where(self):
@@ -141,10 +145,12 @@ class GridView:
         position = self.place.position(self.app.window.getControl(self.cid))
         return {"key": self.key, "card": self.selected(), "position": position}
 
-    def load(self, key, left_at=None):
+    def load(self, key, left_at=None, wave=True):
+        """wave: False when the same page is read again: its cards do not arrive a second time."""
         self.app.loader.cancel()  # a reload (chip, tab, magnet) drops the older list's late results
         self.key, self.cards, self.page, self.more = key, [], 1, False
         self.left_at = left_at
+        self.arrives = wave and left_at is None
         self.place = fill.Place()
         self.app.checks.reset()
         w = self.app.window
@@ -186,17 +192,19 @@ class GridView:
             new = _more_cards(self.cards, page.cards)
             self.cards.extend(new)
             self.more = page.more
+            self.app.wave.end()  # Kodi makes every card anew
             position = self.place.extend(self.app.window, self.cid, items.to_listitems(new))
             self.app.checks.follow_grid(self.cid, self.cards, position)
             return
-        self._show(page, self.left_at)
+        self._show(page, self.left_at, self.arrives)
         self._focus_opened()
         if genre_tab(key) and page.cards:
             tiles = list(page.cards)
             self.app.loader.start({f"pictures:{key}": lambda: lists.genre_pictures(tiles)}, self._pictures)
 
-    def _show(self, page, left_at):
-        """A list's cards with its title, chips and tabs; the card of left_at (where()) selected, else the first."""
+    def _show(self, page, left_at, arrives=False):
+        """A list's cards with its title, chips and tabs; the card of left_at (where()) selected, else the first.
+        arrives: the first screen's cards come column by column (Animations on Full)."""
         w = self.app.window
         position = fill.same_card(page.cards, left_at["card"], left_at["position"]) if left_at else 0
         in_place = items.update(w, self.cid, self.cards, page.cards)
@@ -204,6 +212,13 @@ class GridView:
         self.cards, self.more = list(page.cards), page.more
         w.setProperty("grid_title", page.title)
         if not in_place:
+            self.app.wave.end()
+            if arrives:
+                across = ids.GRID_COLUMNS[self.cid]
+                rows = [entries[n * across:(n + 1) * across] for n in range(GRID_DOWN[self.cid])]
+                # a grid draws the focused look only with the focus, and that stays on the chip or tab that changed the list
+                stays = (page.chips and self.chip_focus) or (page.tabs and self.tab_focus)
+                self.app.wave.play(rows, [] if stays else entries[:1])
             self.place.refill(w, self.cid, entries, position)
         self.app.checks.follow_grid(self.cid, self.cards, min(position, len(self.cards) - 1))  # next-episode availability
         # the focused-title peek above the grid, only on pages of films and shows
@@ -314,7 +329,7 @@ class GridView:
         if self.key.partition(":")[0] not in ("continue", "mylist"):
             return
         if self.loading and not self.cards:  # still opening, perhaps with what was saved before
-            self.load(self.key, self.left_at)
+            self.load(self.key, self.left_at, self.arrives)
             return
         self.refreshes += 1
         key = self.key
@@ -348,6 +363,7 @@ class App:
         from resources.lib.gui.search import SearchView
         self.search = SearchView(self)
         self.checks = AvailabilityChecks(self)
+        self.wave = wave.Wave(window)
         self.watch = PlaybackWatch()
         self.explore_open = False
         self.closed = False
@@ -361,6 +377,7 @@ class App:
     def on_init(self):
         if self._started:  # Kodi calls onInit again after the title page or fullscreen video
             ui.left_a_video()
+            self.wave.end()
             if self.view in ("grid", "related", "search"):
                 self.focus_view()
             key = actions.take_open_show()  # End episode pressed during the video
@@ -373,7 +390,8 @@ class App:
             key, self.open_title = self.open_title, None
             self.run(("title",) + key)
 
-    def _fill_sidebar(self, position=None):
+    def _fill_sidebar(self, position=None, unfold=False):
+        """unfold: Explore was just opened, its entries come down one after another (Animations on Full)."""
         self.sidebar = [entry + ("main",) for entry in SIDEBAR] + [EXPLORE + ("explore",)]
         if self.explore_open:
             self.sidebar += [entry + ("sub",) for entry in EXPLORE_ITEMS]
@@ -389,6 +407,11 @@ class App:
             # so the entry for the screen shown now is marked here.
             item.setProperty("active", "true" if key == current else "")
             entries.append(item)
+        if unfold and self.window.getProperty(motion.PROPERTY):
+            moving = entries[len(SIDEBAR):]
+            for n, item in enumerate(moving):
+                item.setProperty(wave.WAVE, str(n) if n else "open")
+            self.wave.take(motion.begin(moving))
         self.window.setProperty("explore_open", "true" if self.explore_open else "")
         self.window.setProperty("settings_label", ui.string(30012))
         if position is None:
@@ -397,7 +420,8 @@ class App:
 
     def toggle_explore(self):
         self.explore_open = not self.explore_open
-        self._fill_sidebar(len(SIDEBAR))  # focus stays on Explore
+        self.wave.end()
+        self._fill_sidebar(len(SIDEBAR), unfold=self.explore_open)  # focus stays on Explore
 
     def close(self):
         self.closed = True
@@ -413,6 +437,7 @@ class App:
             self._busy -= 1
 
     def tick(self, now=None):
+        self.wave.tick()
         if self.view == "home":
             self.home.tick(now)
         if self.watch.ended():
@@ -426,6 +451,7 @@ class App:
 
     def _set_view(self, view, current):
         self.loader.cancel()  # results for the screen being left must not land on the new one
+        self.wave.end()
         self.window.setProperty("loading", "")  # nor does it take its "Loading" away any more
         self.view = view
         self.window.setProperty("view", view)
@@ -493,6 +519,8 @@ class App:
         if self._busy > 1:
             return  # a press that waited until a page or popup had opened on top
         action_id, focus = action.getId(), fill.focus_id(self.window)
+        if action_id in WAVE_ENDS:
+            self.wave.end()  # and the press does its normal job
         if action_id != ids.ACTION_SELECT:
             self.home.place.moved()
             self.grid.place.moved()
@@ -517,6 +545,7 @@ class App:
     def on_click(self, control_id):
         if VIEW_OF.get(control_id, self.view) != self.view or self._busy > 1:
             return  # a hidden control, or a second press that waited until a page or popup had opened on top
+        self.wave.end()
         if control_id == ids.SIDEBAR:
             position = self.window.getControl(ids.SIDEBAR).getSelectedPosition()
             if 0 <= position < len(self.sidebar):
@@ -565,6 +594,7 @@ class App:
             self.open_grid(f"more:{action[1]}:{action[2]}")
         elif kind == "settings":
             actions.open_settings()
+            motion.mark(self.window)  # Animations may have changed; other windows ask when they open
         elif kind == "title":
             from resources.lib.gui import title
             result = title.open_title(action[1], action[2])
@@ -585,13 +615,13 @@ class App:
             if text:
                 self._show_search(text)
             elif self.view == "search":
-                self.search.load(self.search.query)  # Unpair appears once a phone is paired
+                self.search.load(self.search.query, wave=False)  # Unpair appears once a phone is paired
         elif kind == "phone_unpair":
             if actions.unpair_phone():
-                self.grid.load(self.grid.key)
+                self.grid.load(self.grid.key, wave=False)
         elif kind == "magnet":
             actions.add_magnet()
-            self.grid.load(self.grid.key)
+            self.grid.load(self.grid.key, wave=False)
         elif kind == "plugin_play":
             actions.play_url(action[1])
         elif kind == "swap":  # another tab or search on the same screen: it replaces it, so Back still leaves it
@@ -713,6 +743,7 @@ def run(title_key=None):
     window = AppWindow("novaflix-app.xml", ui.addon().getAddonInfo("path"), "Default", "1080i")
     app = App(window, title_key=actions.parse_title_key(title_key) if title_key else None)
     window.app = app
+    motion.mark(window)
     ticker = Ticker(app.tick)
     ticker.start()
     ui.set_window_property(GUI_PROPERTY, "true")  # End episode: this window opens the title page
