@@ -158,11 +158,12 @@ class TitlePage:
             return
         self._started = True
         if self.flight:
+            self.window.setProperty("flying", "true")   # it needs the dark page, not the page's empty shapes
             try:
                 poster_flight.play(self.window, self.flight)
-                self.window.setProperty("flying", "true")   # it needs the dark page, not the page's empty shapes
             except Exception:  # noqa: BLE001 - decoration; the page opens without it
                 log.exception("the poster does not fly")
+                self.window.setProperty("flying", "")
         self.window.setProperty("loading", "true")
         self.loader.start({"title": self._fetch}, self._deliver)
 

@@ -259,6 +259,14 @@ def test_a_card_that_left_does_not_show_again_before_the_row_closes(answers, clo
     assert ui.get_window_property(motion.MOVES_PROPERTY) == ""
 
 
+def test_an_unreadable_history_costs_only_the_tick(answers, clock, monkeypatch):
+    answers.saved = answers.full = [film(7, 2400), following(2, 5)]
+    app = make()
+    monkeypatch.setattr(home.WatchHistory, "states", lambda *a: 1 / 0)
+    video(app, answers, [following(2, 5)])
+    assert names(app) == ["S2"] and not app.home.is_moving
+
+
 def test_the_last_card_leaves_and_the_focus_goes_to_the_hero(answers, clock):
     answers.saved = answers.full = [film(7, 2400)]
     app = make()

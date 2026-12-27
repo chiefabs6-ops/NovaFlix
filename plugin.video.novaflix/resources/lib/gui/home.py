@@ -22,7 +22,11 @@ MOVES = ("flip", "just_watched", "was_line", "was_avail", "was_tag", "was_tag_la
 def _is_watched(card):
     """The history says that what this Continue Watching card offers has been watched."""
     media_type, tmdb_id = card.action[1:3]
-    state = WatchHistory(paths.profile_dir()).states(media_type, tmdb_id).get(cards.offered(card))
+    try:
+        state = WatchHistory(paths.profile_dir()).states(media_type, tmdb_id).get(cards.offered(card))
+    except Exception as exc:  # noqa: BLE001 - then the card leaves without its tick
+        log.warning(f"history not read for a card that leaves: {type(exc).__name__}: {exc}")
+        return False
     return bool(state and state[2])
 
 
