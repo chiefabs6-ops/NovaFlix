@@ -454,6 +454,7 @@ class TitlePage:
             if still() and not self.closed:
                 self._arriving = True
                 self._show_season(season, data)
+                _pause(card_moves.SHOWN_S / 2)   # the old row is faded, not gone, until Kodi has drawn the new one
         finally:
             self.window.setProperty("leaving", "")
 

@@ -248,7 +248,7 @@ def test_the_old_row_fades_before_the_new_one_comes(clock, monkeypatch):
     seen = []
     monkeypatch.setattr(title_view, "_pause", lambda s: seen.append((s, page.window.properties["leaving"], page.data["season"])))
     pick_season(page, 1)
-    assert seen == [(title_view.LEAVE_S, "true", 1)]
+    assert seen == [(title_view.LEAVE_S, "true", 1), (card_moves.SHOWN_S / 2, "true", 2)]   # it stays faded until the new one is drawn
 
 
 def test_a_season_no_longer_wanted_leaves_the_row_as_it_was(clock, monkeypatch):

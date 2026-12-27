@@ -7,6 +7,7 @@ import time
 from resources.lib.gui import motion, wave
 
 _clock = time.monotonic
+SHOWN_S = 0.1   # Kodi draws the cards of a refilled list a frame later (gui/fill.py); by then they are there
 
 
 class CardMoves:
@@ -46,6 +47,11 @@ class CardMoves:
     def _start(self, entries):
         if entries:
             self._mark, self._over_at = motion.begin(entries), _clock() + self._seconds
+
+    def end_once_shown(self):
+        """The list was filled again: the old cards keep their mark until the new ones are drawn. Without it one that has faded
+        away shows for a frame more (seen in Kodi, 2026-12-27)."""
+        self._over_at = _clock() + SHOWN_S
 
     def end(self):
         """The cards are simply there: moving through the row never plays it again."""

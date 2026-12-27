@@ -192,12 +192,14 @@ class HomeView:
             self.moves.end()
 
     def settle(self):
-        """The move is over; a row that waited comes now. It comes first: a card that has left must not show again."""
+        """The move is over; a row that waited comes now."""
         with self._filling:
             page, self._waiting, self._before = self._waiting, None, None
-            if page is not None:
+            if page is None:
+                self.moves.end()
+            else:
                 self._put_continue(page, {})
-            self.moves.end()
+                self.moves.end_once_shown()
 
     def drop_moves(self):
         """Another screen: nothing moves or waits here any more."""

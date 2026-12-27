@@ -243,17 +243,19 @@ def test_a_finished_film_gets_its_tick_and_then_leaves(answers, clock):
     assert names(app) == ["S2"] and moving(app) == {} and app.window.focus_id == ROW
 
 
-def test_a_card_that_left_does_not_show_again_before_the_row_closes(answers, clock, monkeypatch):
-    """Its fade ends with the mark: the row must be new before that."""
+def test_a_card_that_left_does_not_show_again_before_the_row_closes(answers, clock):
+    """Its fade ends with the mark, and Kodi draws the new row a frame after it was filled."""
     answers.saved = answers.full = [film(7, 2400), following(2, 5)]
     app = make()
     WatchHistory(paths.profile_dir()).save_position("movie", 7, 0, 0, LENGTH - 5, LENGTH)
     video(app, answers, [following(2, 5)])
-    seen, real = [], motion.end
-    monkeypatch.setattr(motion, "end", lambda mark: seen.append(names(app)) or real(mark))
+    mark = ui.get_window_property(motion.MOVES_PROPERTY)
     clock[0] += home.TURN_S
     app.tick()
-    assert seen == [["S2"]]
+    assert names(app) == ["S2"] and ui.get_window_property(motion.MOVES_PROPERTY) == mark
+    clock[0] += card_moves.SHOWN_S
+    app.tick()
+    assert ui.get_window_property(motion.MOVES_PROPERTY) == ""
 
 
 def test_the_last_card_leaves_and_the_focus_goes_to_the_hero(answers, clock):
