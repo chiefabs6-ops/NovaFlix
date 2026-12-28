@@ -15,10 +15,12 @@ and TMDB key stay in Kodi's settings on each device.
    type `https://chiefabs6-ops.github.io/novaflix-repo/` → OK → name it `novaflix` → OK.
 3. **Install the repository:** Settings → Add-ons → **Install from zip file** → `novaflix` →
    `repository.novaflix` → `repository.novaflix-<version>.zip` (if several are listed, the highest number). Wait for "NovaFlix Repository installed".
+   Then close Kodi (power button → Exit) and open it again: on a new Kodi, step 4 can hang on the busy circle otherwise.
 4. **Install NovaFlix:** Add-ons → **Install from repository** → NovaFlix Repository →
-   Video add-ons → **NovaFlix** → Install. Kodi also installs the QR-code helper it needs.
+   Video add-ons → **NovaFlix** → Install. This installs the launcher. Open NovaFlix (Add-ons → NovaFlix) and answer **Yes**
+   to "Add-on required": Kodi then installs NovaFlix itself and the QR-code helper it needs.
 
-5. **Add your keys:** Add-ons → My add-ons → Video add-ons → NovaFlix → **Configure**:
+5. **Add your keys:** answer **Yes** when NovaFlix asks for the TMDB key, or open NovaFlix's menu → Settings → NovaFlix settings:
    - **TorBox** tab: your TorBox API key.
    - **TMDB** tab: your TMDB API key or Read Access Token (free at themoviedb.org → Settings → API).
 
