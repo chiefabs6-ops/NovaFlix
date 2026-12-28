@@ -25,16 +25,19 @@ import math
 import json
 import threading
 import time
+from urllib.parse import parse_qsl, urlsplit
 
 import xbmc
 
 from resources.lib import router
-from resources.lib.kodi import log, paths, player, ui
+from resources.lib.gui import upnext
+from resources.lib.kodi import handover, log, paths, player, ui
+from resources.lib.kodi.handover import HANDOFF_PROPERTY
 from resources.lib.playback import streams
 from resources.lib.playback.session import Session
 from resources.lib.storage.watching import WatchHistory
 
-HANDOFF_PROPERTY = "novaflix.playing"
+READY = router.build_url("play/ready")   # the address of every stream NovaFlix plays (ui.play)
 HANDOFF_MAX_AGE_S = 30    # Kodi starts to open a stream within seconds; older, it is not what opens now
 OK_BOX = "Window.IsVisible(okdialog)"
 PLAYBACK_FAILED = 16026   # Kodi's own string: the heading of its box for a stream it could not open
@@ -54,14 +57,19 @@ TAB_AUDIO = {"pl": "pol"}                 # picked in the Polish tab: Polish sou
 _clock = time.time
 
 
-def _take_announced(free_since=0.0):
-    """The playback the plugin announced: (payload, Session), or None. Taken: the property is cleared, and one
-    too old to be what Kodi opens now is dropped. free_since: when Kodi was done opening the file before this
-    one; the wait for that does not count as age."""
-    payload = ui.get_window_property(HANDOFF_PROPERTY)
+def _take_announced(free_since=0.0, start=None):
+    """The playback the plugin announced: (payload, Session), or None. Taken: the property is cleared.
+    start: the number of the start Kodi opens (PlaybackMonitor._start_opening). Only its own announcement is taken; one that
+    waits for a later pick stays, and a start the owner called off is still known by its number. Without it (None) the one
+    that waits is taken, unless it is too old to be what Kodi opens now. free_since: when Kodi was done opening the file
+    before this one; the wait for that does not count as age."""
+    payload = waiting = ui.get_window_property(HANDOFF_PROPERTY)
+    if start is not None and (not start or handover.start_of(waiting) != start):
+        payload = handover.called_off_start(start)
     if not payload:
         return None
-    ui.clear_window_property(HANDOFF_PROPERTY)
+    if payload == waiting:
+        ui.clear_window_property(HANDOFF_PROPERTY)
     try:
         data = json.loads(payload)
         session = Session(data["type"], data["id"], data.get("season"), data.get("episode"), data.get("resume_s"),
@@ -70,7 +78,7 @@ def _take_announced(free_since=0.0):
     except (ValueError, KeyError, TypeError):
         log.warning("ignoring unreadable playback hand-off")
         return None
-    if age > HANDOFF_MAX_AGE_S:
+    if start is None and age > HANDOFF_MAX_AGE_S:
         log.info(f"playback of {session.media_type}:{session.tmdb_id} never started")
         return None
     return payload, session
@@ -165,7 +173,8 @@ def _saved_episode(tmdb_id, season, episode):
     if found is None:
         return {}
     from resources.lib.gui import cards
-    return {"art": found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
+    # the big one: Play now grows it to the whole screen (gui/upnext.py), and by then Kodi has it
+    return {"art": found.still_hd or found.still or "", "title": found.title or "", "plot": cards.cut(found.overview, 140)}
 
 
 def _title_url(session, season, episode, resume_s=None):
@@ -185,9 +194,12 @@ class PlaybackMonitor(xbmc.Player):
         super().__init__()
         self._dir = directory or paths.profile_dir()
         self.session = None
+        self._payload = None        # what the plugin announced for it
+        self._unwanted = False      # what plays was called off by the owner: to be stopped
         self._prompts = []          # [(Prompt, close_at, skip interval or None)]
         self._threads = []
         self._transition = None     # [kind, title page, url, deadline]: waiting for the player to close
+        self._grow = None           # Up next's picture, grown over that time (gui/upnext.py)
         self._opening = None        # while Kodi opens a file: what we announced for it, or False (not ours)
         self._opened_at = 0.0       # when Kodi was last done opening a file
         self._unopened = None       # [Session, payload, deadline, failed, waiting]: stopped before it played
@@ -198,8 +210,20 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self._finish()  # opened over the playing one: no stop event comes for that
         self._unopened = None
+        self._unwanted = False
         free_since = _clock() if self._opening is not None else self._opened_at
-        self._opening = _take_announced(free_since) or False
+        self._opening = _take_announced(free_since, self._start_opening()) or False
+
+    def _start_opening(self):
+        """The number of the start Kodi opens or plays: "" for a video that is not NovaFlix's, None when Kodi does not say
+        (it has just stopped)."""
+        try:
+            address = self.getPlayingItem().getPath()
+        except RuntimeError:
+            return None
+        if not address.startswith(READY):
+            return ""
+        return dict(parse_qsl(urlsplit(address).query)).get("start", "")
 
     def onAVStarted(self):
         opening, self._opening = self._opening, None
@@ -207,11 +231,16 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self._finish()  # switched without a stop event
         if opening is None:            # the service started while the file was being opened
-            opening = _take_announced()
+            opening = _take_announced(start=self._start_opening())
         if not opening:
             return
         payload, session = opening
-        self.session = session
+        if handover.called_off(payload):
+            log.info("the owner went back while it opened: stopping it")
+            self._unwanted = True
+            self._stop_unwanted()
+            return
+        self.session, self._payload = session, payload
         if session.is_file:
             return  # My TorBox file: only Back is looked after (tick)
         self._background(self._clean_up, payload)
@@ -219,6 +248,7 @@ class PlaybackMonitor(xbmc.Player):
 
     def onPlayBackStopped(self):
         opening, self._opening = self._opening, None
+        self._unwanted = False
         self._finish()
         if opening:
             payload, session = opening
@@ -229,8 +259,17 @@ class PlaybackMonitor(xbmc.Player):
         if self.session is not None:
             self.session.position = time / 1000.0  # a jump to the end can end the file before the next tick
 
+    def _stop_unwanted(self):
+        """Not while the owner's next pick waits its turn: a stop would take that away too, and Kodi replaces this one by
+        itself."""
+        waiting = ui.get_window_property(HANDOFF_PROPERTY)
+        if not waiting or handover.called_off(waiting):
+            self._unwanted = False
+            self.stop()
+
     def onPlayBackEnded(self):
         self._opening = None
+        self._unwanted = False
         session = self.session
         following = next((run for prompt, _, _, run in self._prompts if run and prompt.is_open),
                          None) if session is not None else None
@@ -254,7 +293,9 @@ class PlaybackMonitor(xbmc.Player):
         the torrent stays (perhaps just downloaded) for the next try. Either way Kodi has dropped a file that was
         waiting its turn, so its announcement goes too; one made after the stop is a new pick and stays."""
         session, payload, deadline, failed, waiting = self._unopened
-        if _error_box():
+        if handover.called_off(payload):  # nobody waits for it: no question, only the announcement goes
+            failed = False
+        if not handover.called_off(payload) and _error_box():
             self._unopened[3] = True
         elif failed and xbmc.getCondVisibility(OK_BOX):
             pass  # some other box now: ask when it is gone
@@ -263,7 +304,7 @@ class PlaybackMonitor(xbmc.Player):
             self._opening_failed(session, payload)
         elif deadline is None:
             self._unopened[2] = now + ERROR_BOX_WAIT_S
-        elif now >= deadline:
+        elif now >= deadline and not handover.is_waiting():  # else Kodi has yet to ask for the pick that waits
             self._drop(waiting)
 
     def _drop(self, waiting):
@@ -358,10 +399,16 @@ class PlaybackMonitor(xbmc.Player):
         if self._transition is not None:
             self._continue_transition(now)
             return
+        if self._unwanted:
+            self._stop_unwanted()
+            return
         session = self.session
         if session is None:
             if self._unopened is not None:
                 self._check_unopened(now)
+            return
+        if handover.called_off(self._payload):  # it began to play in the moment the owner went back
+            self.stop()
             return
         try:
             if not self.isPlayingVideo():
@@ -427,26 +474,28 @@ class PlaybackMonitor(xbmc.Player):
         self._background(presearch)  # DEC-030: the sources are ready when Play now is pressed
         url = _title_url(session, season, episode) + "&auto=1"  # the best ready source, no list (board 4)
 
+        details, number = _saved_episode(session.tmdb_id, season, episode), ui.string(30404) % (season, episode)
+
         def play():
-            self._begin_transition("choose", session, url, done=True)
+            self._begin_transition("choose", session, url, done=True, grow=(details.get("art"), number, details.get("title")))
 
         def cancel():
             session.upnext_cancelled = True
         # Brought forward to a long last chapter, Up next only offers: the episode is not over yet.
         near_end = session.duration - session.position <= AUTOPLAY_WINDOW_S
-        self._show(ui.string(30407) % (ui.string(30404) % (season, episode)), ui.string(30563), play,
+        self._show(ui.string(30407) % number, ui.string(30563), play,
                    now + UPNEXT_SHOW_S, button2=ui.string(30260), action2=cancel,
-                   details=_saved_episode(session.tmdb_id, season, episode), on_expire=play if near_end else None)
+                   details=details, on_expire=play if near_end else None)
         if near_end:
             session.upnext_cancelled = True  # this was the last call: closed with any key, it stays closed
             self._prompts[-1][0].set_countdown(UPNEXT_SHOW_S, UPNEXT_SHOW_S)
 
     # -- transitions (Up next buttons) -------------------------------------------
 
-    def _begin_transition(self, kind, session, url=None, done=False):
+    def _begin_transition(self, kind, session, url=None, done=False, grow=None):
         """Stop the episode first; tick() runs the next step once the player has closed. done: Up next (button or
         countdown), so the episode counts as watched even when its credits start before 90 % (owner, 2026-12-24);
-        never in the first half, where a chapter can be named like an ending."""
+        never in the first half, where a chapter can be named like an ending. grow: (picture, "S1 E2", title) of Up next."""
         if self._transition is not None or session is not self.session:
             log.info(f"{kind}: ignored, a playback transition is already running")
             return
@@ -459,6 +508,7 @@ class PlaybackMonitor(xbmc.Player):
         self._transition = [kind, page, url, None]  # deadline set by the next tick
         self._close_prompts()
         log.info(f"{kind}: stopping {page} S{session.season}E{session.episode}")
+        self._grow = upnext.grow(*grow) if grow else None
         self.stop()
 
     def _continue_transition(self, now):
@@ -470,6 +520,8 @@ class PlaybackMonitor(xbmc.Player):
                 return
             log.warning(f"{kind}: playback did not stop within {STOP_WAIT_S} s; nothing started")
             self._transition = None
+            if self._grow is not None:
+                self._grow.close()
             if self.session is not None:
                 self.session.done = False  # it plays on: the usual rule again
             ui.clear_window_property(OPEN_SHOW_PROPERTY)
@@ -480,6 +532,8 @@ class PlaybackMonitor(xbmc.Player):
             self._finish()  # stopped without a stop event: save and clean up now
         if kind == "choose":
             ui.run_plugin(url)
+            if self._grow is not None:
+                self._grow.started()
         else:
             self._return_to_show(page)
 

@@ -2,7 +2,7 @@
 """More like this view of the app window: a movie's collection and TMDB's recommendations as
 Home-style rows. Rows are filled from the top, so empty ones are always at the bottom and hidden by the layout."""
 
-from resources.lib.gui import fill, ids, items, lists
+from resources.lib.gui import fill, ids, items, lists, wave
 from resources.lib.kodi import log, ui
 
 
@@ -47,6 +47,9 @@ class RelatedView:
         w.setProperty("related_notice", page.notice)
         w.setProperty("related_status", page.empty)
         self.rows = [row_cards for _, row_cards in page.rows]
+        entries = [items.to_listitems(row_cards) for row_cards in self.rows]
+        if self.left_at is None:
+            self.app.wave.play([row[:wave.ROW + 1] for row in entries], [row[0] for row in entries if row])
         target = ids.RELATED_ROWS[0] if self.rows else ids.SIDEBAR
         for n, (title, row_cards) in enumerate(page.rows):
             control_id, position = ids.RELATED_ROWS[n], 0
@@ -54,7 +57,7 @@ class RelatedView:
             if self.left_at and self.left_at["row"] == control_id:
                 target = control_id
                 position = fill.same_card(row_cards, self.left_at["card"], self.left_at["position"])
-            fill.Place().refill(w, control_id, items.to_listitems(row_cards), position)
+            fill.Place().refill(w, control_id, entries[n], position)
         w.setFocusId(target)
 
     def focus(self):

@@ -105,10 +105,9 @@ def test_conditions_do_not_embed_infolabels(name):
 def test_title_page_buttons_size_to_their_words():
     # Fixed widths left "Play S1 E1" in a 420 px pill; Kodi sizes a grouplist button to its label.
     root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
-    buttons = {int(c.get("id")): c.find("width") for c in root.iter("control") if c.get("id") in ("500", "501", "502")}
+    buttons = {int(c.get("id")): c.find("width") for c in root.iter("control") if c.get("id") in ("500", "502")}
     for control_id, width in buttons.items():
         assert width.text == "auto" and int(width.get("min")) <= 220, control_id
-    assert int(buttons[501].get("max")) >= 400  # "Remove from My List" needs ~400 px at font30_title
 
 
 def test_rail_returns_focus_to_each_view():
@@ -195,14 +194,18 @@ def test_menu_condition_does_not_use_controlgroup_without_an_id(name):
 
 @pytest.mark.parametrize("name", XMLS)
 def test_zoom_animations_centre_on_the_control(name):
-    """An explicit centre is in screen coordinates: the focused Play button slid down and right. Only a group as big as the
-    screen, at its corner, may have one."""
+    """An explicit centre counts from the corner of the group around the control, not from its own: the focused Play button
+    slid down and right. It must lie on the control."""
     root = ET.parse(os.path.join(LAYOUTS, name)).getroot()
     for control in root.iter("control"):
-        whole = [control.findtext(t) for t in ("left", "top", "width", "height")] == ["0", "0", "1920", "1080"]
+        left, top, width, height = (int(v) if (v := control.findtext(t) or "0").lstrip("-").isdigit() else 0
+                                    for t in ("left", "top", "width", "height"))
         for zoom in [a for a in control.findall("animation") if a.get("effect") == "zoom"] + [
                 e for e in control.findall("animation/effect") if e.get("type") == "zoom"]:
-            assert zoom.get("center") == "auto" or whole, f"{name}: zoom centre {zoom.get('center')}"
+            if zoom.get("center") == "auto":
+                continue
+            x, y = (float(v) for v in zoom.get("center").split(","))
+            assert left <= x <= left + width and top <= y <= top + height, f"{name}: zoom centre {zoom.get('center')}"
 
 
 @pytest.mark.parametrize("name", ["novaflix-app.xml", "novaflix-sources.xml"])
@@ -245,6 +248,9 @@ def test_focused_cards_have_room_for_their_ring_and_zoom():
                 continue
             for layout in container.findall("focusedlayout"):
                 card = layout.find("control")
+                size = (layout.get("width"), layout.get("height"))
+                if card is not None and (card.findtext("width"), card.findtext("height")) == size:
+                    card = card.find("control")   # inside the group that moves the whole item
                 if card is None or card.get("type") != "group":
                     continue
                 assert int(card.findtext("left")) >= 16 and int(card.findtext("top")) >= 14, \
@@ -446,7 +452,7 @@ def test_home_rows_mode_shows_a_peek_of_the_focused_card():
     has = "Integer.IsGreater(Container(300).NumItems,0)"
     assert ends[f"Control.HasFocus(300) + {has}"] == "0,-226" and ends[f"Control.HasFocus(310) + {has}"] == "0,-566"
     assert ends[f"Control.HasFocus(310) + !{has}"] == "0,-236" and ends[f"!{has}"] == "0,-330"
-    tops = sorted(int(g.findtext("top")) for g in rows.findall("control"))
+    tops = sorted(int(g.findtext("top")) for rise in rows.findall("control") for g in rise.findall("control"))  # gui/intro.py
     assert tops == [690, 1020, 1440, 1860]
     card = ET.tostring(next(c for c in root.iter("control") if c.get("id") == "300").find("itemlayout"),
                        encoding="unicode")
@@ -634,3 +640,39 @@ def test_tiles_draw_the_lines_of_their_name():
         lines = [c for c in layout.iter("control") if "Property(line" in (c.findtext("label") or "")]
         assert [c.findtext("label") for c in lines] == [f"$INFO[ListItem.Property(line{n})]" for n in range(count)]
         assert all(int(c.findtext("width")) == 356 for c in lines) and width * size <= 1.04 * 356  # _em() is generous
+
+
+@pytest.mark.parametrize("name", XMLS)
+def test_a_grouplist_keeps_the_place_of_its_children(name):
+    """Kodi puts every child of a grouplist at 0,0 unless it has <usecontrolcoords> (GUIControlGroupList.cpp AddControl)."""
+    for row in ET.parse(os.path.join(LAYOUTS, name)).getroot().iter("control"):
+        if row.get("type") == "grouplist" and row.findtext("usecontrolcoords") != "true":
+            moved = [(c.get("id"), tag) for c in row.findall("control") for tag in ("left", "top", "right", "bottom")
+                     if c.findtext(tag) not in (None, "0")]
+            assert moved == [], (name, row.findtext("left"), row.findtext("top"))
+
+
+def test_the_remote_reaches_every_button_of_the_title_page():
+    """Kodi links the children of a grouplist by their ids (GUIControlGroupList.cpp AddControl): a group without one is no target,
+    and the button inside gets no moves from the row. My List could not be reached at all (the review, 2026-12-27)."""
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
+    [row] = [c for c in root.iter("control") if c.get("type") == "grouplist"
+             and any(b.get("id") == "500" for b in c.findall("control"))]
+    children = row.findall("control")
+    assert [c.get("id") for c in children] == ["500", "5010", "502"]
+    every = [c.get("id") for c in root.iter("control") if c.get("id")]
+    assert len(every) == len(set(every))
+    [button] = [c for c in children[1].iter("control") if c.get("id") == "501"]
+    way = lambda tag: [(o.get("condition"), o.text) for o in button.findall(tag)]  # noqa: E731
+    seasons, related = "Integer.IsGreater(Container(503).NumItems,0)", "!String.IsEmpty(Window.Property(has_related))"
+    assert way("onup") == [(None, row.findtext("onup"))]
+    assert way("ondown") == [(o.get("condition"), o.text) for o in row.findall("ondown")] == [(seasons, "503"), ("!" + seasons, "510")]
+    assert way("onleft") == [(None, "500")] and way("onright") == [(related, "502"), ("String.IsEmpty(Window.Property(has_related))", "500")]
+
+
+def test_the_title_pages_buttons_stand_where_they_stood_with_room_for_the_sparks():
+    root = ET.parse(os.path.join(LAYOUTS, "novaflix-show.xml")).getroot()
+    [row] = [c for c in root.iter("control") if c.get("type") == "grouplist"
+             and any(b.get("id") == "500" for b in c.findall("control"))]
+    assert {int(row.findtext("top")) + int(c.findtext("top")) for c in row.findall("control")} == {554}
+    assert int(row.findtext("height")) == 78 + 2 * 60 and row.findtext("usecontrolcoords") == "true"

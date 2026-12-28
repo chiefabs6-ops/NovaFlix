@@ -312,6 +312,87 @@ def episode_tag(episode, watched, next_number, today):
     return ""
 
 
+BAR_STEP = 5   # tools/layout_parts.py bar_runs has one zoom for each start of the moving bar
+
+
+def bar_from(start):
+    """Where the moving bar starts, 0.0 to 1.0, as the layouts know it: "0", "5" ... "95"."""
+    return str(max(0, min(BAR_STEP * int(round(start * 100 / BAR_STEP)), 100 - BAR_STEP)))
+
+
+def shown_state(card):
+    """What watched_motion() must know of a card later."""
+    return card.watched, card.position, card.duration, card.tag, card.tag_label
+
+
+def watched_motion(cards, before, played):
+    """What the title page's cards do after a video: {card index: {property: value}} (tools/gen_layouts.py wide_card). cards:
+    the row as it is now; before: {action: shown_state()} when the video began; played: the actions whose saved history
+    changed since then. Only the last of those moves (the episode just played)."""
+    found = [n for n, card in enumerate(cards) if card.action in played and card.action in before]
+    if not found:
+        return {}
+    at = found[-1]
+    card = cards[at]
+    watched, position, duration, _, _ = before[card.action]
+    if card.watched and not watched:
+        out = {at: {"bar_from": bar_from(position / duration if duration else 0.0), "just_watched": "true"}}
+    elif not card.watched and card.duration and card.position > position:
+        return {at: {"bar_from": bar_from(position / card.position)}}
+    else:
+        return {}
+    held = [n for n, c in enumerate(cards) if c.action in before and before[c.action][3] == "next"]
+    holds = [n for n, c in enumerate(cards) if c.tag == "next"]
+    if held and held[0] not in holds:
+        out.setdefault(held[0], {}).update(was_tag="next", was_tag_label=before[cards[held[0]].action][4])
+        if holds:
+            out.setdefault(holds[0], {})["tag_moves"] = "true"
+    return out
+
+
+LATER = (10 ** 6, 0)   # an episode that is only announced: behind all the others
+
+
+def offered(card):
+    """(season, episode) a Continue Watching card goes on with, (0, 0) for a film, or None while it is not known."""
+    if card.check:
+        return tuple(card.check[2:4])
+    if card.action[:1] == ("watch",):
+        return (card.action[3] or 0, card.action[4] or 0)
+    return LATER if card.avail == "upcoming" else None
+
+
+def continue_motion(before, after):
+    """What the first Continue Watching card does after a video: {} or {0: {property: value}} (tools/gen_layouts.py wide_card).
+    before, after: the row's cards. What was just played stands first now; another one moved on somewhere else. Its next
+    episode is offered: the card turns over, from its old look. Further on in the same episode or film: only the bar runs."""
+    if not after:
+        return {}
+    card = after[0]
+    old = next((c for c in before if c.action[1:3] == card.action[1:3]), None)
+    was, now = (offered(old) if old else None), offered(card)
+    if was is None or now is None:
+        return {}
+    if now > was:
+        start = old.position / old.duration if old.duration else 0.0
+        return {0: {"flip": "true", "was_line": old.label2, "was_avail": old.avail, "was_tag": old.tag,
+                    "was_tag_label": old.tag_label, "bar_from": bar_from(start)}}
+    if now == was and card.duration and card.position > old.position:
+        return {0: {"bar_from": bar_from(old.position / card.position)}}
+    return {}
+
+
+def continue_leaves(before, after, watched):
+    """The card of the row as it is still shown whose film, or last episode there is, was just watched: it gets its tick and
+    leaves. The same answer as continue_motion. watched(card): the history says so now; a card can also be missing because
+    the row holds only so many."""
+    stay = {card.action[1:3] for card in after}
+    for n, card in enumerate(before):
+        if card.action[1:3] not in stay and offered(card) not in (None, LATER) and watched(card):
+            return {n: {"just_watched": "true", "bar_from": bar_from(card.position / card.duration if card.duration else 0.0)}}
+    return {}
+
+
 def title_movie_card(title, state, text):
     """The film itself as the one card of a movie's page (season 0, episode 0)."""
     position, duration, watched = state or (0.0, 0.0, False)

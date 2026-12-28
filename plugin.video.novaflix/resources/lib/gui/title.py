@@ -10,16 +10,25 @@ import contextlib
 import datetime
 import threading
 
+import xbmc
 import xbmcgui
 
 from resources.lib import errors, media
-from resources.lib.gui import actions, cards, dialogs, fill, ids, items, wave
+from resources.lib.gui import actions, card_moves, cards, dialogs, fill, finish, ids, items, motion, poster_flight, wave
 from resources.lib.gui.loader import Loader, PlaybackWatch, Ticker, report
 from resources.lib.kodi import log, paths, ui
 from resources.lib.metadata.library import Library
 from resources.lib.sources import availability
 from resources.lib.storage.mylist import MyList
 from resources.lib.storage.watching import WatchHistory
+
+MOTION_S = 1.2        # a card's moves have this long (tools/gen_layouts.py: under 0.9 s)
+LEAVE_S = 0.18        # another season: the old row has faded out by then (tools/gen_layouts.py show, 160 ms)
+MOVES = ("bar_from", "just_watched", "was_tag", "was_tag_label", "tag_moves", wave.WAVE)   # what makes a card move
+
+
+def _pause(seconds):
+    xbmc.Monitor().waitForAbort(seconds)
 
 
 class TitleWindow(xbmcgui.WindowXML):
@@ -112,8 +121,16 @@ class TitlePage:
         self.season_asked = None    # the season tab picked last: only its answer counts
         self.open_tab = 0           # which tab carries the mark of the open season
         self.place = fill.Place()   # of the episode row
+        self.flight = None          # where the picked poster is (gui/poster_flight.py), when known
         self._refreshing = threading.RLock()  # the loader, the ticker and a key press can refresh at the same time
         self.watch = PlaybackWatch()
+        self.closed = False
+        # Animations on Full. The row as it was when a video began, until the service has saved; then what a refresh compares
+        self._before = self._played = None
+        self.moves = card_moves.CardMoves(window, ids.SHOW_EPISODES, MOVES, MOTION_S)
+        self._row_due = False       # a refresh came while they moved, and it needs new cards
+        self._leave_due = False     # the season is done: on to the next when the tick has landed
+        self._arriving = False      # another season: its cards arrive one after another
         self._started = False
         self.avail = {}        # (season, episode) -> Availability: saved results and this page's checks
         self.checking = set()  # (season, episode) whose check is running (never started twice)
@@ -140,6 +157,13 @@ class TitlePage:
                 self.window.close()
             return
         self._started = True
+        if self.flight:
+            self.window.setProperty("flying", "true")   # it needs the dark page, not the page's empty shapes
+            try:
+                poster_flight.play(self.window, self.flight)
+            except Exception:  # noqa: BLE001 - decoration; the page opens without it
+                log.exception("the poster does not fly")
+                self.window.setProperty("flying", "")
         self.window.setProperty("loading", "true")
         self.loader.start({"title": self._fetch}, self._deliver)
 
@@ -172,9 +196,14 @@ class TitlePage:
             return
         self.data = data
         self.avail.update(data["avail"])
-        self._fill_header()
-        self._fill_seasons()
-        self.refresh(opening=True)
+        try:
+            self._fill_header()
+            self._fill_seasons()
+            self.refresh(opening=True)
+        finally:
+            # The page is filled: with Animations on Full its parts slide up. The property stays, so a refresh, another season
+            # or a video plays nothing again.
+            self.window.setProperty("page_in", "true")
         self.window.setFocusId(ids.SHOW_PLAY)
 
     def _fill_header(self):
@@ -239,28 +268,28 @@ class TitlePage:
         if not self.data:
             return
         title, season = self.data["title"], self.data["season"]
-        states, before = WatchHistory(paths.profile_dir()).states(*self.ident), self.cards
+        states = WatchHistory(paths.profile_dir()).states(*self.ident)
         if self.is_movie:
             state = states.get((0, 0))
-            self.cards = [cards.title_movie_card(title, state, ui.string)]
+            shown = [cards.title_movie_card(title, state, ui.string)]
             position, duration, watched = state or (0.0, 0.0, False)
             resume = int(position) if position and not watched else 0
             self.next = (0, resume)
             label = ui.string(30422) % cards.clock(duration - position) if resume else ui.string(30235)
         else:
             in_season = {e: s for (sn, e), s in states.items() if sn == season}
-            self.cards = [cards.title_episode_card(title, ep, in_season.get(ep.number), ui.string)
-                          for ep in self.data["episodes"]]
+            shown = [cards.title_episode_card(title, ep, in_season.get(ep.number), ui.string)
+                     for ep in self.data["episodes"]]
             numbers = [e.number for e in self.data["episodes"]]
             self.next = cards.next_episode(numbers, in_season)
             self.season_done = all_watched(numbers, in_season)
             today = datetime.date.today()
-            for card, ep in zip(self.cards, self.data["episodes"]):
+            for card, ep in zip(shown, self.data["episodes"]):
                 card.tag = cards.episode_tag(ep, card.watched, self.next[0], today)
                 card.tag_label = ui.string(cards.TAG_STRINGS[card.tag]) if card.tag else ""
             upcoming = self.data.get("upcoming")
             if upcoming is not None:
-                self.cards.append(cards.upcoming_episode_card(title, upcoming, ui.string))
+                shown.append(cards.upcoming_episode_card(title, upcoming, ui.string))
             episode, resume = self.next
             if not self.data["episodes"]:
                 label = ui.string(30035)  # nothing to play in this season yet
@@ -269,24 +298,18 @@ class TitlePage:
                 label = ui.string(30420) % (season, episode, cards.clock(duration - resume))
             else:
                 label = ui.string(30426) % (season, episode)
-        for card in self.cards:
+        for card in shown:
             _, _, card_season, number = card.action
             known = self.avail.get((card_season, number))
             card.avail = known.state if known else ""
             if known and not self.is_movie:
                 words = cards.availability_text(known, card_season, number, ui.string, title_page=True)
                 card.avail_text = words.split(" · ", 1)[-1]
-        if opening or not items.update(self.window, ids.SHOW_EPISODES, before, self.cards):
-            entries = items.to_listitems(self.cards)  # built first: the row must not stand empty meanwhile
-            if opening:
-                position = next((n for n, card in enumerate(self.cards) if card.action[3] == self.next[0]), 0)
-            else:
-                position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
-            self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
+        self._fill_row(shown, states, opening)
         self.window.setProperty("play_label", label)
         self.window.setProperty("season_label", self._season_label())
         self.window.setProperty("episodes_title", self._season_label())
-        self.window.setProperty("no_episodes", "" if self.cards else ui.string(30035))
+        self.window.setProperty("no_episodes", "" if shown else ui.string(30035))
         if self.data["episodes"] or self.is_movie:
             self._show_availability((0, 0) if self.is_movie else (season, self.next[0]))
         else:
@@ -295,6 +318,49 @@ class TitlePage:
         on_list = MyList(paths.profile_dir()).contains(*self.ident)
         self.window.setProperty("favourite_label", ui.string(30433 if on_list else 30432))
         self.window.setProperty("favourited", "true" if on_list else "")
+
+    # -- the row, and what moves in it (Animations on Full) --------------------------------------
+
+    def _fill_row(self, shown, states, opening):
+        """The row: the same cards change in place, others fill it. While cards move, only words change."""
+        moves = {} if opening else self._motion_of(shown, states)
+        if self.moves.running and not moves and not opening:
+            if items.update(self.window, ids.SHOW_EPISODES, self.cards, shown):
+                self.cards = shown
+            else:
+                self._row_due = True   # new cards would end the move
+            return
+        self.moves.end()
+        self._row_due = False
+        if not opening and items.update(self.window, ids.SHOW_EPISODES, self.cards, shown,
+                                        first=lambda: self.moves.on_shown(moves)):
+            self.cards = shown
+            return
+        entries = items.to_listitems(shown)  # built first: the row must not stand empty meanwhile
+        if opening:
+            position = next((n for n, card in enumerate(shown) if card.action[3] == self.next[0]), 0)
+            arriving, self._arriving = self._arriving, False
+            if arriving and shown:
+                moves = {n: {wave.WAVE: turn} for n, turn in wave.columns(len(shown), position).items()}
+        else:
+            position = self.place.position(self.window.getControl(ids.SHOW_EPISODES))
+        self.moves.on_new(entries, moves)
+        self.cards = shown
+        self.place.refill(self.window, ids.SHOW_EPISODES, entries, position)
+
+    def _snapshot(self):
+        """(the row as it is shown, what the history says of its episodes), to compare with after a video or a mark."""
+        states = WatchHistory(paths.profile_dir()).states(*self.ident)
+        return {c.action: cards.shown_state(c) for c in self.cards}, {c.action: states.get(c.action[2:]) for c in self.cards}
+
+    def _motion_of(self, shown, states):
+        """The refresh after a video or a mark compares with the row as it was before."""
+        played, self._played = self._played, None
+        if not played:
+            return {}
+        before, saved = played
+        changed = {c.action for c in shown if states.get(c.action[2:]) != saved.get(c.action)}
+        return cards.watched_motion(shown, before, changed)
 
     def _show_availability(self, key):
         """Status line for the Play episode: saved result at once, else checking until the background
@@ -335,6 +401,7 @@ class TitlePage:
     def on_click(self, control_id):
         if not self.data:
             return
+        self.moves.end()
         media_type, tmdb_id = self.ident
         if control_id == ids.SHOW_PLAY and (self.data["episodes"] or self.is_movie):
             if self.is_movie:
@@ -342,7 +409,10 @@ class TitlePage:
             else:
                 actions.watch(media_type, tmdb_id, self.data["season"], *self.next)
         elif control_id == ids.SHOW_FAVOURITE:
-            actions.toggle_my_list(self.data["title"])
+            added = actions.toggle_my_list(self.data["title"])
+            # Kodi plays the pop when the property comes, so taking away clears it
+            self.window.setProperty("list_pop", "true" if added and self.window.getProperty(motion.PROPERTY) else "")
+            self.window.setProperty("favourited", "true" if added else "")
             self.refresh()
         elif control_id == ids.SHOW_SEASON and not self.is_movie:
             self._choose_season()
@@ -384,7 +454,22 @@ class TitlePage:
             self.season_asked = self.data["season"]
             report(error, "season")
             return
-        self._show_season(int(name), data)
+        self._change_season(int(name), data, lambda: int(name) == self.season_asked)
+
+    def _change_season(self, season, data, still):
+        """The old row fades out, the new one arrives card by card. still(): it is still wanted after that moment."""
+        if not self.window.getProperty(motion.PROPERTY):
+            self._show_season(season, data)
+            return
+        self.window.setProperty("leaving", "true")
+        try:
+            _pause(LEAVE_S)
+            if still() and not self.closed:
+                self._arriving = True
+                self._show_season(season, data)
+                _pause(card_moves.SHOWN_S / 2)   # the old row is faded, not gone, until Kodi has drawn the new one
+        finally:
+            self.window.setProperty("leaving", "")
 
     def _show_season(self, season, data):
         episodes, upcoming, saved = data
@@ -399,6 +484,7 @@ class TitlePage:
     def on_action(self, action):
         if action.getId() != ids.ACTION_SELECT:
             self.place.moved()
+            self.moves.end()   # any key ends the move
         if action.getId() in ids.ACTION_BACK:
             if not ui.back_is_held():  # else meant for the popup that just closed, or a video is about to open
                 self.window.close()
@@ -416,6 +502,9 @@ class TitlePage:
         _, _, season, episode = card.action
         choice = dialogs.menu(card.label, [ui.string(30222 if card.watched else 30221), ui.string(30230)])
         if choice == 0:
+            if not card.watched and self.window.getProperty(motion.PROPERTY):
+                self.moves.end()
+                self._played = self._snapshot()   # marking by hand plays the tick too
             WatchHistory(paths.profile_dir()).mark(*self.ident, season, episode, not card.watched)
             self.refresh()
         elif choice == 1:
@@ -427,16 +516,29 @@ class TitlePage:
             self.result = ("grid", f"search:{text}")
             self.window.close()
             return
-        playing, ended = self.watch.playing, self.watch.ended()
+        playing, ended = self.watch.playing, self.watch.over(self._before is not None, card_moves._clock())
         if self.watch.playing and not playing:
             self.done_before = self.season_done
+            self._before = self._snapshot() if self.cards and self.window.getProperty(motion.PROPERTY) else None
         if ended:
+            self._played, self._before = self._before, None
             self.refresh()
             if self.data:
                 self._reload_availability()
                 if self.season_done and not self.done_before and self.data["season"]:  # the specials have no next season
-                    self.done_before = True
-                    self._leave_season()
+                    self.done_before = self._leave_due = True
+        with self._refreshing:
+            if self.moves.due:
+                self.moves.end()
+            if self._row_due and not self.moves.running:
+                self.refresh()
+        if self._leave_due and not self.moves.running:
+            self._leave_due = False
+            self._leave_season()
+        finished = None if self.moves.running or self._before is not None else finish.take(self.ident)   # after the tick
+        if finished and finish.show(finished):
+            self.result = ("more", media.TV, finished)
+            self.window.close()
 
     def _leave_season(self):
         """The video just seen was the last one missing of this season: on to the next, as the page would open now."""
@@ -447,21 +549,28 @@ class TitlePage:
             return None if following == season else (following, self._season_data(title, following))
 
         def deliver(name, result, error):
-            if result and self.data["season"] == season and self.season_asked in (None, season):
-                self._show_season(*result)
+            def still():
+                return self.data["season"] == season and self.season_asked in (None, season)
+            if result and still():
+                self._change_season(*result, still)
         self.loader.start({"onward": job}, deliver)
 
 
-def open_title(media_type, tmdb_id, loader=None, start_ticker=True):
+def open_title(media_type, tmdb_id, loader=None, start_ticker=True, flight=None):
+    """flight: where the picked poster stands (gui/poster_flight.py); it flies onto the page with Animations on Full."""
     window = TitleWindow("novaflix-show.xml", ui.addon().getAddonInfo("path"), "Default", "1080i")
     page = TitlePage(window, media_type, tmdb_id, loader or Loader())
     window.page = page
+    if motion.mark(window):
+        page.flight = flight
     ticker = Ticker(page.tick)
     if start_ticker:
         ticker.start()
     try:
         window.doModal()
     finally:
+        page.closed = True
         ticker.stop()
         page.loader.cancel()  # a late result must not report after the page is gone
+        page.moves.end()
     return page.result

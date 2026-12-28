@@ -37,6 +37,7 @@ SHOW_RELATED = 502
 SHOW_SEASON = 503   # season tabs (TV): a horizontal list, one pill per season
 SHOW_EPISODES = 510
 SHOW_PLOT = 520     # the plot: focusable so it can scroll through
+FINISH_MORE, FINISH_CLOSE = 740, 741   # the panel after a finished show (gui/finish.py)
 POSTER_FLIGHT = 540  # the picked poster flying onto the page (gui/flight.py)
 SOURCES_LIST = 600
 SOURCES_BEST = 601          # board 3: the best pick, a list of one row
@@ -69,6 +70,7 @@ WINDOW_IDS = {
     "novaflix-progress.xml": [PROGRESS_BAR, PROGRESS_CANCEL, PROGRESS_FOUND],
     "novaflix-sources.xml": [SOURCES_LIST, SOURCES_BEST, SOURCES_LANGUAGES, SOURCES_QUALITY],
     "novaflix-menu.xml": [MENU_LIST],
+    "novaflix-finish.xml": [FINISH_MORE, FINISH_CLOSE],
     "novaflix-show.xml": [SHOW_PLAY, SHOW_FAVOURITE, SHOW_RELATED, SHOW_SEASON, SHOW_EPISODES, SHOW_PLOT],
     "novaflix-app.xml": [SIDEBAR, SIDEBAR_SETTINGS, MENU_GROUP, HERO_PLAY, HERO_INFO, HERO_PLOT, HERO_DOTS, *HOME_ROWS, HOME_RETRY, GRID, GRID_TILES, GRID_EMPTY_ACTION,
                          GENRE_TAB_FILMS, GENRE_TAB_SHOWS, GRID_CHIPS, *GRID_CHIP_BUTTONS, GRID_CHIP_RESET, GRID_TABS,

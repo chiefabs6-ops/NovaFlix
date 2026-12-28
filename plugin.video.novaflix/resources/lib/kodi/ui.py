@@ -302,19 +302,21 @@ def end_play_route():
     clear_window_property(_ROUTE)
 
 
-def play(url, info, art, plugin_url, kodi_resumes=False):
+def play(url, info, art, plugin_url, kodi_resumes=False, announced=None):
     """Play the stream. plugin_url: the NovaFlix address Kodi saves its own notes under. kodi_resumes: start where those
-    notes say (its own list asked "Resume from ..."), for a file NovaFlix keeps no position of."""
+    notes say (its own list asked "Resume from ..."), for a file NovaFlix keeps no position of. announced: what the service
+    was told about it; its number goes into the address, so the service knows whose video plays (playback/monitor.py), and
+    handover.call_off can name it."""
     from resources.lib import router
     from resources.lib.kodi import handover
-    key = handover.put({"url": url, "info": info, "art": art})
+    key = handover.put({"url": url, "info": info, "art": art, "announced": announced})
     item = xbmcgui.ListItem(offscreen=True)
     item.setProperty("original_listitem_url", plugin_url)
     if kodi_resumes:
         item.setProperty("StartOffset", "-0.001")   # -1 ms: Kodi's own STARTOFFSET_RESUME
     window_opens()
     hold_back(OPENING_S)
-    xbmc.Player().play(router.build_url("play/ready", key=key), item)
+    xbmc.Player().play(router.build_url("play/ready", key=key, start=handover.start_of(announced) or None), item)
 
 
 def resolve(handle, url, info, art):

@@ -47,6 +47,9 @@ class ListItem:
     def getVideoInfoTag(self):
         return self.tag
 
+    def getPath(self):
+        return self.path
+
     def addContextMenuItems(self, items, replaceItems=False):
         self.context_menu.extend(items)
 

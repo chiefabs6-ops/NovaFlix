@@ -3,6 +3,7 @@
 import time
 
 from resources.lib import router
+from resources.lib.gui.finish import FinishWatch
 from resources.lib.kodi import log, paths, system, ui
 from resources.lib.playback.monitor import PlaybackMonitor, cleanup_after_start  # noqa: F401
 from resources.lib.storage.cache import Cache
@@ -42,7 +43,7 @@ def purge_cache(directory):
 def run():
     router.setup()
     log.info("service started")
-    player = PlaybackMonitor()
+    player, finished = PlaybackMonitor(), FinishWatch()
     monitor = system.monitor()
     next_housekeeping = 0
     while True:
@@ -58,6 +59,10 @@ def run():
             player.tick(now)
         except Exception:
             log.exception("player monitor failed")
+        try:
+            finished.tick(player.session)
+        except Exception:
+            log.exception("finished-show note failed")
         if monitor.waitForAbort(TICK_S):
             break
     log.info("service stopped")

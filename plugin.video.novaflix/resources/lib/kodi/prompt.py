@@ -9,6 +9,7 @@ Only the first press runs an action: the prompt closes with it.
 
 import xbmcgui
 
+from resources.lib.gui import motion
 from resources.lib.kodi import log, ui
 
 _SELECT_ACTIONS = {7, 100}         # select, left mouse click
@@ -66,6 +67,7 @@ class Prompt:
             self._window.setProperty(key, (details or {}).get(key) or "")
 
     def show(self):
+        motion.mark(self._window)   # before it opens: Up next rises with Animations on Full
         self._window.show()
 
     def set_countdown(self, left, total):

@@ -37,6 +37,7 @@ class Player:
     played = []            # (url, listitem) given to play()
     stops = 0
     stop_closes = True     # False: stop() is asked for but the player keeps playing
+    address = None         # what getPlayingItem().getPath() answers; None: Kodi cannot say
 
     def __init__(self):
         pass
@@ -49,6 +50,12 @@ class Player:
 
     def isPlaying(self):
         return Player.playing
+
+    def getPlayingItem(self):
+        if Player.address is None:
+            raise RuntimeError("Kodi is not playing any item")
+        import xbmcgui
+        return xbmcgui.ListItem(path=Player.address)
 
     def stop(self):
         Player.stops += 1
@@ -118,4 +125,5 @@ def reset():
     Player.seeks = []
     Player.played = []
     Player.stops, Player.stop_closes = 0, True
+    Player.address = None
     Monitor.waits_before_abort = 0

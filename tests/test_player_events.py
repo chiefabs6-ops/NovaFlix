@@ -9,7 +9,7 @@ import pytest
 import xbmc
 import xbmcgui
 
-from resources.lib.kodi import paths
+from resources.lib.kodi import handover, paths
 from resources.lib.playback import monitor as monitor_mod, streams
 from resources.lib.playback.session import Session
 from resources.lib.storage.watching import WatchHistory
@@ -413,3 +413,132 @@ def test_each_address_has_its_own_qr_picture(monkeypatch):
     one, two = KodiLoginPresenter(), KodiLoginPresenter()
     assert one._make_qr("http://a") != two._make_qr("http://b")
     one.close()
+
+
+# -- a start the owner called off (Back on the start screen, gui/start.py) ------------------------------------------
+
+def test_a_start_the_owner_called_off_is_stopped_once_it_plays(mon, announce):
+    announce()
+    called_off = xbmcgui.window_properties[monitor_mod.HANDOFF_PROPERTY]
+    mon.onPlayBackStarted()
+    handover.call_off(called_off)      # Back on the start screen while Kodi opened it
+    xbmc.Player.playing = True
+    mon.onAVStarted()
+    assert xbmc.Player.stops == 1 and mon.session is None and announce.removed == []
+    mon.onPlayBackStopped()
+    mon.tick(10)
+    assert not xbmcgui.xml_dialogs and not xbmcgui.yesno_calls   # and nobody asks for another source
+    announce(episode=4)                # the next pick is another start
+    plays(mon)
+    assert mon.session.episode == 4 and xbmc.Player.stops == 1
+
+
+def test_a_start_called_off_as_it_began_to_play_is_stopped_at_the_next_tick(mon, announce):
+    announce()
+    called_off = xbmcgui.window_properties[monitor_mod.HANDOFF_PROPERTY]
+    plays(mon)
+    handover.call_off(called_off)
+    mon.tick(1)
+    assert xbmc.Player.stops == 1
+
+
+def announced():
+    return xbmcgui.window_properties.get(monitor_mod.HANDOFF_PROPERTY)
+
+
+def test_a_called_off_start_is_not_stopped_while_the_next_pick_waits_its_turn(mon, announce):
+    """A stop would take the waiting one away too; Kodi replaces the first by itself."""
+    announce()
+    first = announced()
+    mon.onPlayBackStarted()
+    handover.call_off(first)
+    announce(episode=4)
+    xbmc.Player.playing = True
+    mon.onAVStarted()
+    mon.tick(1)
+    assert xbmc.Player.stops == 0 and mon.session is None
+    plays(mon)
+    mon.tick(2)
+    assert mon.session.episode == 4 and xbmc.Player.stops == 0
+
+
+def test_a_called_off_start_is_stopped_when_the_next_pick_is_called_off_too(mon, announce):
+    """The review, 2026-12-24: the second mark erased the first, and episode 3 played on behind the source list."""
+    announce()
+    first = announced()
+    mon.onPlayBackStarted()
+    handover.call_off(first)
+    announce(episode=4)
+    xbmc.Player.playing = True
+    mon.onAVStarted()
+    handover.call_off(announced())
+    xbmcgui.Window().clearProperty(monitor_mod.HANDOFF_PROPERTY)    # as the start screen does
+    mon.tick(1)
+    assert xbmc.Player.stops == 1 and mon.session is None
+
+
+def opens(m, start):
+    """Kodi opens a file and it plays. start: the number in its address, or another program's address."""
+    xbmc.Player.address = f"{monitor_mod.READY}?key=k&start={start}" if isinstance(start, int) else start
+    plays(m)
+
+
+def test_another_programs_video_takes_no_announcement(mon, announce):
+    """The review, 2026-12-25: a film opened while a pick waited was taken for that episode, and stopped with it."""
+    announce(start=2)
+    handover.call_off(announced())
+    opens(mon, "smb://films/film.mkv")
+    mon.tick(1)
+    assert mon.session is None and xbmc.Player.stops == 0
+
+
+def test_a_my_torbox_file_is_known_by_its_own_number(mon, announce):
+    """Only Back is looked after there; a film that waits keeps its announcement."""
+    xbmcgui.Window().setProperty(monitor_mod.HANDOFF_PROPERTY, json.dumps({"type": "file", "id": 0, "at": 4999, "start": 7}))
+    opens(mon, 7)
+    assert mon.session.is_file and not announced()
+    announce(start=8)
+    opens(mon, 7)
+    assert mon.session is None and announced()
+
+
+def test_each_start_takes_its_own_announcement(mon, announce):
+    """Three picks behind a slow server: Kodi opens the second, called off long ago, while the third waits."""
+    announce(start=2)
+    handover.call_off(announced())
+    announce(episode=5, start=3)
+    opens(mon, 2)
+    mon.tick(1)
+    assert mon.session is None and xbmc.Player.stops == 0     # a stop would take the third away too
+    opens(mon, 3)
+    assert mon.session.episode == 5 and not announced()
+
+
+def test_a_called_off_start_is_known_without_its_announcement(mon, announce):
+    """... and the third was called off before Kodi asked for it, which cleared the only announcement."""
+    announce(start=2)
+    handover.call_off(announced())
+    xbmcgui.Window().clearProperty(monitor_mod.HANDOFF_PROPERTY)
+    opens(mon, 2)
+    assert xbmc.Player.stops == 1 and mon.session is None
+
+
+def test_a_start_that_waited_long_is_still_its_own(mon, announce):
+    announce(age=monitor_mod.HANDOFF_MAX_AGE_S + 60, start=2)
+    opens(mon, 2)
+    assert mon.session.episode == 3
+
+
+def test_a_called_off_start_that_fails_takes_only_a_dropped_pick_with_it(mon, announce):
+    for asked in (True, False):
+        announce()
+        called = announced()
+        mon.onPlayBackStarted()
+        handover.call_off(called)
+        announce(episode=4)
+        if not asked:
+            handover.put({"url": "x"})      # Kodi has yet to ask for the second pick's stream: it will open it
+        mon.onPlayBackStopped()
+        mon.tick(20)
+        mon.tick(24)
+        assert bool(announced()) is not asked and not xbmcgui.xml_dialogs and not xbmcgui.yesno_calls

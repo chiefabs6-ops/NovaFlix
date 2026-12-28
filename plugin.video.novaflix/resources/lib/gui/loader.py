@@ -71,7 +71,9 @@ class Loader:
     def __init__(self, spawn=None):
         self._spawn = spawn or _thread
         self._generation = 0
-        self._lock = threading.RLock()  # deliver() may start new loads (e.g. error -> back -> Home)
+        # Held while an answer is delivered; deliver() may start new loads (e.g. error -> back -> Home). Who fills a list from
+        # another thread takes it too, or an answer writes on the cards that are just being replaced.
+        self.lock = threading.RLock()
 
     def start(self, jobs, deliver, background=False):
         """background: work the owner did not ask for directly (availability checks); it runs on its own
@@ -88,12 +90,12 @@ class Loader:
             result, error = job(), None
         except Exception as exc:  # delivered to the screen, which reports it
             result, error = None, exc
-        with self._lock:
+        with self.lock:
             if generation == self._generation:
                 deliver(name, result, error)
 
     def cancel(self):
-        with self._lock:
+        with self.lock:
             self._generation += 1
 
 
@@ -120,20 +122,40 @@ class Ticker:
         self._stopped = True
 
 
+SAVED_WAIT_S = 3.0    # longest wait for the service to save what was watched
+
+
 class PlaybackWatch:
     """ended() is True right after video playback stops, and once more when the service has saved what was watched:
     Kodi closes the player first and tells the service a moment later."""
 
     def __init__(self):
         self.playing = False
+        self.saved = False   # the last ended() came with the service's word that it has saved
         self._saved = ui.last_saved()
+        self._wait_until = 0.0   # over(): > 0 between the end of a video and the service's word
 
     def ended(self):
         was, self.playing = self.playing, bool(xbmc.getCondVisibility("Player.HasVideo"))
         if self.playing:
             return False
         before, self._saved = self._saved, ui.last_saved()
-        return was or before != self._saved
+        self.saved = before != self._saved
+        return was or self.saved
+
+    def over(self, wait, now):
+        """ended(), and with wait only once: when the service has saved what was watched, or SAVED_WAIT_S after a video of which
+        it says nothing. A move plays on what it has saved; before that the history can be some seconds old."""
+        ended = self.ended()
+        if self.playing:
+            self._wait_until = 0.0
+        elif ended and wait and not self.saved:
+            self._wait_until, ended = now + SAVED_WAIT_S, False
+        elif self._wait_until and now >= self._wait_until:
+            ended = True
+        if ended:
+            self._wait_until = 0.0
+        return ended
 
 
 def report(error, where):

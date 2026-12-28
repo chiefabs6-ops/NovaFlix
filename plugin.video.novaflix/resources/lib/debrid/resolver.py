@@ -174,6 +174,7 @@ class Resolver:
         self.added = added_store
         self.torrent_id = None  # the torrent used by the last resolve (hash sources)
         self._just_added = None  # the torrent this resolver put into the account itself
+        self._wanted = False     # the owner said yes to downloading it
 
     def _discard(self, torrent_id, kept_too=False):
         """Remove a torrent NovaFlix added. One the owner chose to keep goes only when they say so (kept_too)."""
@@ -299,6 +300,15 @@ class Resolver:
         service): a torrent added for it a moment ago goes, one that was there before stays."""
         if torrent_id and str(torrent_id) == str(self._just_added):
             self._discard(torrent_id)
+
+    def download_wanted(self):
+        """The owner said yes to downloading it: from now on it is theirs, and leave() does not touch it."""
+        self._wanted = True
+
+    def leave(self):
+        """Back while the source was being started: a torrent added for this very start goes again."""
+        if not self._wanted:
+            self.give_up(self._just_added)
 
     def remove(self, torrent_id):
         """The owner pressed Remove."""

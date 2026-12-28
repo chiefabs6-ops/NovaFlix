@@ -71,11 +71,37 @@ def test_watch_episode_plays_and_hands_off_ids_only(monkeypatch):
     payload = json.loads(xbmcgui.window_properties["novaflix.playing"])
     assert {k: payload[k] for k in ("type", "id", "season", "episode")} == {"type": "tv", "id": 1396, "season": 2,
                                                                            "episode": 3}
-    assert set(payload) <= {"type", "id", "season", "episode", "resume_s", "cleanup_torrent", "at"}
+    assert set(payload) <= {"type", "id", "season", "episode", "resume_s", "cleanup_torrent", "at", "start"}
     tag = item.getVideoInfoTag().values
     assert (tag["MediaType"], tag["TvShowTitle"], tag["Season"], tag["Episode"]) == ("episode", "Breaking Bad", 2, 3)
     history = WatchHistory(paths.profile_dir())
     assert history.last_choice("tv", 1396) == ("GRP", "1080p")
+
+
+def test_back_on_the_start_screen_shows_the_source_list_again(monkeypatch):
+    """planning/decisions.md DEC-074: the list comes back, and the next pick is a start of its own."""
+    from resources.lib.gui import start
+    monkeypatch.setattr(test_torbox, "FILE_NAME", EPISODE_FILE)
+    Net(FakeTorBox(), [stream(HASH, "Breaking.Bad.S02.1080p.BluRay.x264-GRP", EPISODE_FILE)])
+    came, told, looks = [False, True], [], []
+
+    class Screen(start.Screen):
+        def __init__(self, look=None):
+            super().__init__(look)
+            looks.append((look["title"], look["line"].partition(" · ")[0]))
+
+        def play(self, begin, announced, resume_s=0):
+            begin()
+            told.append(json.loads(announced)["start"])
+            return came.pop(0)
+    clock = iter(range(1000, 9000))
+    monkeypatch.setattr(start, "Screen", Screen)
+    monkeypatch.setattr("resources.lib.views.play.time.monotonic", lambda: next(clock))
+    xbmcgui.select_answers += [0, 0]
+    router.dispatch([BASE + "watch", "5", "?type=tv&id=1396&s=2&e=3"])
+    assert came == [] and len(xbmc.Player.played) == 2 and told[0] != told[1]
+    assert looks == [("Breaking Bad", "S2 E3")] * 2
+    assert xbmc.Player.played[-1][0].endswith(f"&start={told[1]}")   # how the service knows whose video it is
 
 
 def test_watch_movie_plays(monkeypatch):

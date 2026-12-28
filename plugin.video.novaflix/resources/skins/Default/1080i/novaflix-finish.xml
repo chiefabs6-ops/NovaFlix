@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- You finished a show. Properties: stage, more, poster, title, episodes (gui/finish.py).
+     The part between the gen markers is written by tools/gen_layouts.py (tools/motion_screens.py, finish). -->
+<window>
+  <defaultcontrol always="true">740</defaultcontrol>
+  <animation effect="fade" start="0" end="100" time="220" tween="cubic" easing="out">WindowOpen</animation>
+  <animation effect="fade" start="100" end="0" time="150">WindowClose</animation>
+  <controls>
+    <!-- gen:finish -->
+<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF05070A">av-white.png</texture></control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="350" delay="150" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="slide" start="0,30" end="0,0" time="350" delay="150" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><visible>!String.IsEmpty(Window.Property(stage))</visible>
+<control type="label"><left>920</left><top>310</top><width>850</width><height>44</height><font>font30_title</font><textcolor>FFD3D8DF</textcolor><aligny>center</aligny><label>$ADDON[plugin.video.novaflix 30584]</label></control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="350" delay="300" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="slide" start="0,30" end="0,0" time="350" delay="300" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><visible>!String.IsEmpty(Window.Property(stage))</visible>
+<control type="label"><left>920</left><top>362</top><width>850</width><height>160</height><font>font52_title</font><textcolor>FFFFFFFF</textcolor><aligny>center</aligny><label>$INFO[Window.Property(title)]</label><wrapmultiline>true</wrapmultiline></control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="350" delay="450" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="slide" start="0,30" end="0,0" time="350" delay="450" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><visible>!String.IsEmpty(Window.Property(stage))</visible>
+<control type="label"><left>920</left><top>534</top><width>850</width><height>40</height><font>font13</font><textcolor>FF8F98A4</textcolor><aligny>center</aligny><label>$INFO[Window.Property(episodes)]</label></control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="350" delay="600" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="slide" start="0,30" end="0,0" time="350" delay="600" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation>
+<control type="grouplist"><left>914</left><top>620</top><width>850</width><height>78</height><orientation>horizontal</orientation><itemgap>4</itemgap><usecontrolwidth>true</usecontrolwidth>
+<control type="button" id="740"><width min="200" max="400">auto</width><height>78</height><font>font30_title</font><align>center</align><aligny>center</aligny><textoffsetx>44</textoffsetx><textcolor>FF05070A</textcolor><focusedcolor>FF05070A</focusedcolor><texturefocus border="39">av-btn-primary-focus.png</texturefocus><texturenofocus border="39">av-btn-primary.png</texturenofocus><label>$ADDON[plugin.video.novaflix 30418]</label><onleft>741</onleft><onright>741</onright><animation effect="zoom" start="100" end="105" time="150" center="auto">Focus</animation><visible>!String.IsEmpty(Window.Property(more))</visible></control>
+<control type="button" id="741"><width min="200" max="300">auto</width><height>78</height><font>font30_title</font><align>center</align><aligny>center</aligny><textoffsetx>44</textoffsetx><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><texturefocus border="39">av-btn-secondary-focus.png</texturefocus><texturenofocus border="39">av-btn-secondary.png</texturenofocus><label>$ADDON[plugin.video.novaflix 30588]</label><onleft condition="!String.IsEmpty(Window.Property(more))">740</onleft><onright condition="!String.IsEmpty(Window.Property(more))">740</onright><animation effect="zoom" start="100" end="105" time="150" center="auto">Focus</animation></control>
+</control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,12" time="90" delay="850" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><visible>!String.IsEmpty(Window.Property(stage))</visible>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="slide" start="0,0" end="0,-12" time="220" delay="940" tween="back" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="450" delay="0" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="slide" start="0,80" end="0,0" time="450" delay="0" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation>
+<control type="image"><left>360</left><top>210</top><width>440</width><height>660</height><texture border="14" colordiffuse="FF141A21">av-r14.png</texture></control>
+<control type="image"><left>360</left><top>210</top><width>440</width><height>660</height><texture diffuse="av-mask-poster10.png" background="true">$INFO[Window.Property(poster)]</texture><aspectratio>scale</aspectratio></control>
+</control>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="rotate" start="8" end="8" center="720,762" time="0" condition="true">Conditional</animation>
+<control type="group"><left>0</left><top>0</top><width>1920</width><height>1080</height><animation effect="fade" start="0" end="100" time="120" delay="500" tween="cubic" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="zoom" start="260" end="100" center="720,762" time="500" delay="500" tween="back" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation><animation effect="rotate" start="22" end="0" center="720,762" time="500" delay="500" tween="back" easing="out" condition="String.IsEqual(Window.Property(stage),play)">Conditional</animation>
+<control type="image"><left>590</left><top>720</top><width>260</width><height>84</height><texture border="14" colordiffuse="FF3FD28F">av-r14.png</texture></control>
+<control type="label"><left>590</left><top>720</top><width>260</width><height>84</height><font>font36_title</font><textcolor>FF05070A</textcolor><align>center</align><aligny>center</aligny><label>[B]$ADDON[plugin.video.novaflix 30585][/B]</label></control>
+</control>
+</control>
+</control>
+</control>
+    <!-- /gen:finish -->
+  </controls>
+</window>
